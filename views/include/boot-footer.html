@@ -48,7 +48,10 @@
   $(function () {
     var repeatTimes = 2;
 
-    loadAds();
+    
+    setTimeout(function () {
+      loadAds();
+    }, 1000); 
 
     function getDeviceType() {
       const ua = navigator.userAgent;
@@ -85,7 +88,9 @@
           repeatTimes = data.repeatTimes || repeatTimes;
 
           if (Array.isArray(listTop) && listTop.length) {
-            rotateAds({ list: listTop, pos: 'top', repeatTimes: repeatTimes });
+            setTimeout(function(){
+              rotateAds({ list: listTop, pos: 'top', repeatTimes: repeatTimes });
+            },1000)
           }
            if (Array.isArray(listMid) && listMid.length) {
             rotateAds({ list: listMid, pos: 'mid', repeatTimes: repeatTimes });
