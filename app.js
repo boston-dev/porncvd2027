@@ -9,7 +9,7 @@ dotenv.config({
 // 再加载通用
 dotenv.config();
 
-const { startHotMemory } = require("./utils/hot-memory");
+const { startHotMemory, stopHotMemory } = require("./utils/hot-memory");
 startHotMemory();
 
 const path = require("path");
@@ -190,7 +190,8 @@ process.on("uncaughtException", (err) => {
 /** Graceful shutdown */
 function shutdown(signal) {
   console.log(`[shutdown] ${signal} received`);
-  Promise.resolve()
+  stopHotMemory()
+    .catch(err => console.warn("[热门视频] 退出保存失败", err.message))
     .then(() => mongoose.connection.close(false))
     .catch(() => {})
     .finally(() => process.exit(0));

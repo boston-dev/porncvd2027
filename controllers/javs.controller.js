@@ -1,5 +1,4 @@
 "use strict";
-const mongoose = require("mongoose");
 const asyncHandler = require("../utils/asyncHandler");
 const crypto = require("../middleware/crypto");
 const {
@@ -583,44 +582,6 @@ exports.chatsHost = asyncHandler(async (req, res) => {
   });
 });
 
-exports.hot = asyncHandler(async (req, res) => {
-  const { siteArr } = res.locals;
-  // 首页：最新
-  const page = Math.max(1, parseInt(req.params.p || "1", 10));
-  const limit = 40;
-  const query = { hot: { $gt: 0 } };
-
-  const result = await Jav.paginate(query, {
-    page,
-    limit,
-    sort: { hot: -1, date: -1 },
-    select:
-      "title title_en img url site tag cat date id path vipView  source site",
-    lean: true,
-    leanWithId: false,
-  });
-  Object.assign(result, {
-    ...withPageRange(result, { prelink: "/?page=pageTpl" }),
-  });
-  const { t, isCN } = res.locals;
-  if (isCN) {
-    result.docs = result.docs.map((video) => {
-      const isHanime = video.site == "hanime";
-      if (isHanime) return video;
-      return {
-        ...video,
-        title: t(video.title),
-        keywords: t(video.title),
-        desc: t(video.desc),
-      };
-    });
-  }
-  if (req.query.ajax) {
-    return res.send(result);
-  }
-  return res.render("boot", result);
-});
-
 exports.findMyTag = asyncHandler(async (req, res) => {
   const agg = await Jav.aggregate([
     { $match: { disable: { $ne: 1 }, tag: { $exists: true, $ne: null } } },
@@ -762,18 +723,9 @@ exports.home = asyncHandler(async (req, res) => {
 
 const { addHotVideo, getHotVideos } = require("../utils/hot-memory");
 exports.view = asyncHandler(async (req, res) => {
-  const video = req.body;
-
-  if (!mongoose.Types.ObjectId.isValid(video.id)) {
+  if (!addHotVideo({ _id: req.body?.id })) {
     return res.status(400).json({ code: 1 });
   }
-
-  addHotVideo({
-    _id: video.id,
-    img: video?.img,
-    source: video?.source,
-    title: video?.title,
-  });
 
   return res.json({ code: 0 });
 });
@@ -787,7 +739,20 @@ exports.hot = asyncHandler(async (req, res) => {
 
   limit = Math.min(limit, 48);
 
-  const docs = getHotVideos(limit);
+  const { basePath, isCN, t } = res.locals;
+  const docs = await getHotVideos(limit);
+  if (isCN) {
+    for (const video of docs) {
+      if (video.site !== "hanime") video.title = t(video.title);
+    }
+  }
+  res.locals.meta = {
+    ...res.locals.meta,
+    title: isCN ? "热门视频 - " + (process.env.SITE_NAME || "porncvd")
+      : "熱門影片 - " + (process.env.SITE_NAME || "porncvd"),
+    canonical: crypto.getSiteUrl(req) + basePath + "/hot",
+  };
+  if (!docs.length) res.setHeader("X-Robots-Tag", "noindex, follow");
   const result = {
     docs,
     code: 0,
