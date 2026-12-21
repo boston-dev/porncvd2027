@@ -21,10 +21,19 @@
 #fav-toggle { min-width: 108px; border-color: #ec585e; }
 #fav-toggle[aria-pressed="true"] { background: #b72d3c; }
 #fav-feedback, #fav-status { color: #ffadb2; font-size: 14px; }
-html:has(#fav-panel[open]) { overflow: hidden; }
+html.fav-locked { overflow: hidden; }
+#fav-panel:not([open]), .fav-backdrop[hidden] { display: none; }
+.fav-backdrop, #fav-panel.fav-fallback {
+  position: fixed;
+  top: 0; right: 0; bottom: 0; left: 0;
+}
+.fav-backdrop { background: rgba(0, 0, 0, .72); z-index: 2147483646; }
+#fav-panel.fav-fallback { z-index: 2147483647; }
 #fav-panel {
   color: #fafafa;
   background: #1b1b1e;
+  width: 94vw; max-width: 960px;
+  height: 86vh; max-height: 760px;
   width: min(960px, 94vw);
   height: min(760px, 86vh);
   margin: auto;
@@ -34,7 +43,7 @@ html:has(#fav-panel[open]) { overflow: hidden; }
   overflow: hidden;
 }
 #fav-panel[open] { display: flex; flex-direction: column; }
-#fav-panel::backdrop { background: rgb(0 0 0 / 72%); }
+#fav-panel::backdrop { background: rgba(0, 0, 0, .72); }
 .fav-bar {
   display: flex;
   align-items: center;
@@ -47,7 +56,16 @@ html:has(#fav-panel[open]) { overflow: hidden; }
 .fav-content { padding: 14px 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
 .fav-content p { color: #bcbcc4; font-size: 13px; margin: 0 0 16px; }
 #fav-status:not(:empty) { text-align: center; padding: 24px 0; }
-#fav-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 14px; }
+#fav-grid { display: flex; flex-wrap: wrap; margin: 0 -7px; }
+.fav-card { width: 25%; padding: 0 7px 22px; box-sizing: border-box; }
+@media (max-width: 720px) {
+  .fav-card { width: 50%; padding: 0 5px 14px; }
+  #fav-grid { margin: 0 -5px; }
+}
+@supports (display: grid) {
+  #fav-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-gap: 22px 14px; margin: 0; }
+  .fav-card { width: auto; padding: 0; }
+}
 .fav-card a { display: block; color: #fff; }
 .fav-card img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; background: #303033; border-radius: 8px; }
 .fav-card span { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; margin-top: 8px; font-size: 15px; }
@@ -59,7 +77,7 @@ html:has(#fav-panel[open]) { overflow: hidden; }
     width: 100%; max-width: 100%; height: 100%; height: 100dvh;
     max-height: 100%; border-radius: 0;
   }
-  #fav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
-  .fav-content, .fav-bar { padding-inline: 12px; }
+  #fav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-gap: 14px 10px; }
+  .fav-content, .fav-bar { padding-left: 12px; padding-right: 12px; }
   .fav-content { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
