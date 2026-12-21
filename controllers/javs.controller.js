@@ -56,6 +56,13 @@ const slectConfig = {
 };
 const queryFirt = { disable: { $ne: 1 } };
 const REALTIME_MAX_PAGE = 160;
+// 分页插件默认不会把查询时间限制传给计数查询。
+function cacheQueryOptions(query) {
+  return {
+    options: { maxTimeMS: 12000 },
+    useCustomCountFn: () => Jav.countDocuments(query).maxTimeMS(12000).exec(),
+  };
+}
 exports.search = [
   searchLimiter,
   asyncHandler(async (req, res) => {
@@ -100,14 +107,15 @@ exports.search = [
     const skip = (page - 1) * limit;
 
     // 不用 paginate，避免 countDocuments 压力
-    let docs = await Jav.find(query)
+    let docs = await pageCache.data("search", [isCN, qRaw, page, limit], () => Jav.find(query)
       .sort({ date: -1 })
       .skip(skip)
       .limit(limit + 1)
       .select(
         "title title_en img url site tag cat date id path vipView source desc",
       )
-      .lean();
+      .maxTimeMS(12000).lean(), 20000);
+    docs = docs.slice();
 
     // limit + 1 判断是否还有下一页
     const realHasNextPage = docs.length > limit;
@@ -214,163 +222,116 @@ exports.tag = asyncHandler(async (req, res) => {
 
   const { t, isCN } = res.locals;
 
-  const isAjax = !!req.query.ajax;
-
-  const lang = site === "hanime" ? "tw" : isCN ? "cn" : "tw";
-
-  //const type = req.path.includes("/cat/") ? "cat" : "tag";
   const type = "tag";
   const shouldRealtime = page <= REALTIME_MAX_PAGE;
 
-  if (!isAjax && !shouldRealtime) {
-    const htmlPath = pageCache.makeTagHtmlPath({
-      lang,
+  return pageCache.respond(req, res, {
+    type: req.path.includes("/cat/") ? "cat" : "tag",
+    name, site, page, realtime: shouldRealtime,
+  }, async () => {
+    let keywords = Array.isArray(name) ? name : [name];
+
+    if (name.includes("台灣")) keywords.push("台灣");
+
+    if (name.includes("twzp")) keywords.push("TWZP");
+
+    if (name.includes("custom udon")) keywords.push("Custom Udon");
+
+    keywords = [...new Set(keywords)];
+
+    const optRegexp = keywords
+      .filter(Boolean)
+      .map((k) => new RegExp(escapeRegExp(k.trim()), "i"));
+
+    let query = optRegexp.length ? { tag: { $in: optRegexp } } : {};
+
+    let prelink = buildPrelinkByUrl(req);
+
+    Object.assign(query, queryFirt);
+
+    if (site) {
+      res.locals.curSite = site;
+
+      Object.assign(query, { site });
+
+      prelink.includes("?")
+        ? (prelink += `&site=${site}`)
+        : (prelink += `?site=${site}`);
+    }
+
+    if (name == "porn5f") {
+      query = {
+        site: "5f",
+        ...queryFirt,
+      };
+    }
+
+    const result = await Jav.paginate(query, {
+      ...cacheQueryOptions(query),
+      page,
+      limit,
+      sort: {
+        date: -1,
+      },
+      select:
+        "title title_en img url site tag cat date id path vipView source site",
+      lean: true,
+      leanWithId: false,
+    });
+
+    result.name = name;
+
+    res.locals.meta = buildListMeta({
+      req,
       type,
       name,
       page,
-      site,
-    });
-
-    let diskHtml = await pageCache.readHtml(htmlPath);
-
-    if (diskHtml) {
-      const siteFix = crypto.getSiteUrl(req);
-      diskHtml = diskHtml.replaceAll("https://porncvd.com", siteFix);
-      res.setHeader("X-Page-Cache", "DISK");
-      res.setHeader("Cache-Control", "public, max-age=180");
-
-      return res.send(diskHtml);
-    }
-  }
-
-  let keywords = Array.isArray(name) ? name : [name];
-
-  if (name.includes("台灣")) keywords.push("台灣");
-
-  if (name.includes("twzp")) keywords.push("TWZP");
-
-  if (name.includes("custom udon")) keywords.push("Custom Udon");
-
-  keywords = [...new Set(keywords)];
-
-  const optRegexp = keywords
-    .filter(Boolean)
-    .map((k) => new RegExp(escapeRegExp(k.trim()), "i"));
-
-  let query = optRegexp.length ? { tag: { $in: optRegexp } } : {};
-
-  let prelink = buildPrelinkByUrl(req);
-
-  Object.assign(query, queryFirt);
-
-  if (site) {
-    res.locals.curSite = site;
-
-    Object.assign(query, { site });
-
-    prelink.includes("?")
-      ? (prelink += `&site=${site}`)
-      : (prelink += `?site=${site}`);
-  }
-
-  if (name == "porn5f") {
-    query = {
-      site: "5f",
-      ...queryFirt,
-    };
-  }
-
-  const result = await Jav.paginate(query, {
-    page,
-    limit,
-    sort: {
-      date: -1,
-    },
-    select:
-      "title title_en img url site tag cat date id path vipView source site",
-    lean: true,
-    leanWithId: false,
-  });
-
-  result.name = name;
-
-  res.locals.meta = buildListMeta({
-    req,
-    type,
-    name,
-    page,
-    totalPages: result.totalPages,
-    siteName: process.env.SITE_NAME,
-  });
-
-  res.locals.meta = {
-    ...res.locals.meta,
-
-    titlePage: `${name}视频合集`,
-
-    descPage: `
-      这里整理了与「${name}」相关的精选视频资源，
-      内容更新及时，分类清晰，
-      方便用户快速查找感兴趣的相关作品。
-    `,
-  };
-
-  Object.assign(result, {
-    ...withPageRange(result, {
-      prelink,
-    }),
-  });
-
-  if (isCN) {
-    result.docs = result.docs.map((video) => {
-      const isHanime = video.site == "hanime";
-
-      if (isHanime) return video;
-
-      return {
-        ...video,
-        title: t(video.title),
-        keywords: t(video.title),
-        desc: t(video.desc),
-      };
+      totalPages: result.totalPages,
+      siteName: process.env.SITE_NAME,
     });
 
     res.locals.meta = {
       ...res.locals.meta,
-      title: t(res.locals.meta.title),
-      keywords: t(res.locals.meta.title),
-      desc: t(res.locals.meta.desc),
-      titlePage: t(res.locals.meta.titlePage),
-      descPage: t(res.locals.meta.descPage),
+
+      titlePage: `${name}视频合集`,
+
+      descPage: `
+        这里整理了与「${name}」相关的精选视频资源，
+        内容更新及时，分类清晰，
+        方便用户快速查找感兴趣的相关作品。
+      `,
     };
-  }
 
-  if (isAjax) {
-    res.setHeader("X-Page-Cache", shouldRealtime ? "REALTIME" : "MISS");
+    Object.assign(result, {
+      ...withPageRange(result, {
+        prelink,
+      }),
+    });
 
-    return res.json(result);
-  }
+    if (isCN) {
+      result.docs = result.docs.map((video) => {
+        const isHanime = video.site == "hanime";
 
-  return res.render("boot", result, (err, html) => {
-    if (err) throw err;
+        if (isHanime) return video;
 
-    if (!shouldRealtime) {
-      const htmlPath = pageCache.makeTagHtmlPath({
-        lang,
-        type,
-        name,
-        page,
-        site,
+        return {
+          ...video,
+          title: t(video.title),
+          keywords: t(video.title),
+          desc: t(video.desc),
+        };
       });
 
-      pageCache.writeHtmlLazy(htmlPath, html);
+      res.locals.meta = {
+        ...res.locals.meta,
+        title: t(res.locals.meta.title),
+        keywords: t(res.locals.meta.title),
+        desc: t(res.locals.meta.desc),
+        titlePage: t(res.locals.meta.titlePage),
+        descPage: t(res.locals.meta.descPage),
+      };
     }
-
-    res.setHeader("X-Page-Cache", shouldRealtime ? "REALTIME" : "MISS");
-
-    res.setHeader("Cache-Control", "public, max-age=180");
-
-    return res.send(html);
+    return result;
   });
 });
 exports.genre = asyncHandler(async (req, res) => {
@@ -380,75 +341,45 @@ exports.genre = asyncHandler(async (req, res) => {
   page = Math.min(page, MAX_SAFE_PAGE);
 
   const limit = 40;
-  const isAjax = !!req.query.ajax;
   const shouldRealtime = page <= REALTIME_MAX_PAGE;
 
   res.locals.curSite = "hanime";
   res.locals.meta.canonical = crypto.getSiteUrl(req);
 
-  // 非 ajax + 非实时页，优先读磁盘缓存
-  if (!isAjax && !shouldRealtime) {
-    const htmlPath = pageCache.makeGenreHtmlPath({ page });
-    let diskHtml = await pageCache.readHtml(htmlPath);
+  return pageCache.respond(req, res, {
+    type: "genre", site: req.query.site || "", page, realtime: shouldRealtime,
+  }, async () => {
+    const query = {
+      site: "hanime",
+      ...queryFirt,
+    };
 
-    if (diskHtml) {
-      diskHtml = diskHtml.replaceAll(
-        "https://porncvd.com",
-        res.locals.meta.canonical,
-      );
+    const prelink = `/genre/pageTpl`;
 
-      res.setHeader("X-Page-Cache", "DISK");
-      res.setHeader("Cache-Control", "public, max-age=180");
-      return res.send(diskHtml);
-    }
-  }
+    const result = await Jav.paginate(query, {
+      ...cacheQueryOptions(query),
+      page,
+      limit,
+      sort: { date: -1 },
+      select:
+        "title title_en img url site tag cat date id path vipView source site",
+      lean: true,
+      leanWithId: false,
+    });
 
-  const query = {
-    site: "hanime",
-    ...queryFirt,
-  };
+    Object.assign(result, {
+      ...withPageRange(result, { prelink }),
+    });
 
-  const prelink = `/genre/pageTpl`;
-
-  const result = await Jav.paginate(query, {
-    page,
-    limit,
-    sort: { date: -1 },
-    select:
-      "title title_en img url site tag cat date id path vipView source site",
-    lean: true,
-    leanWithId: false,
-  });
-
-  Object.assign(result, {
-    ...withPageRange(result, { prelink }),
-  });
-
-  res.locals.meta = buildListMeta({
-    req,
-    type: "cat",
-    name: "動漫",
-    page,
-    totalPages: result.totalPages,
-    siteName: process.env.SITE_NAME,
-  });
-
-  if (isAjax) {
-    res.setHeader("X-Page-Cache", shouldRealtime ? "REALTIME" : "MISS");
-    return res.json(result);
-  }
-
-  return res.render("boot", result, (err, html) => {
-    if (err) throw err;
-
-    if (!shouldRealtime) {
-      const htmlPath = pageCache.makeGenreHtmlPath({ page });
-      pageCache.writeHtmlLazy(htmlPath, html);
-    }
-
-    res.setHeader("X-Page-Cache", shouldRealtime ? "REALTIME" : "MISS");
-    res.setHeader("Cache-Control", "public, max-age=180");
-    return res.send(html);
+    res.locals.meta = buildListMeta({
+      req,
+      type: "cat",
+      name: "動漫",
+      page,
+      totalPages: result.totalPages,
+      siteName: process.env.SITE_NAME,
+    });
+    return result;
   });
 });
 // 随机取一个“可播放”的视频（你按自己字段改筛选条件）
@@ -482,7 +413,9 @@ exports.detail = [
       // return renderFallback(req, res, { status: 404, view: 'boot', limit: 16 });
     }
 
-    let video = await Jav.findById(id).select(slectConfig).lean();
+    let video = await pageCache.data("detail", [id.toLowerCase()],
+      () => Jav.findById(id).select(slectConfig).maxTimeMS(12000).lean(), 30000);
+    if (video) video = { ...video };
 
     if (!video) {
       const oldId = id;
@@ -525,7 +458,7 @@ exports.detail = [
     if (video.site === "hanime") relateDoc.site = { $eq: "hanime" };
     else relateDoc.site = { $ne: "hanime" };
 
-    const docs = await Jav.find(relateDoc)
+    const related = await pageCache.data("related", [String(video._id), video.site, tags], () => Jav.find(relateDoc)
       .sort({ date: -1 })
       .limit(22)
       .select({
@@ -539,7 +472,8 @@ exports.detail = [
         path: 1,
         source: 1,
       })
-      .lean();
+      .maxTimeMS(12000).lean(), 120000);
+    const docs = related.map(item => ({ ...item }));
 
     const SITE = crypto.getSiteUrl(req);
 
@@ -615,6 +549,7 @@ exports.resourcePost = asyncHandler(async (req, res) => {
     },
   ).lean();
 
+  await pageCache.changed(doc._id, doc.disable).catch(err => console.warn("[缓存通知]", err.message));
   return res.json({ ok: true, data: doc });
 });
 
@@ -784,74 +719,44 @@ exports.home = asyncHandler(async (req, res) => {
   const limit = 40;
   const { t, isCN } = res.locals;
 
-  const isAjax = !!req.query.ajax;
-  const lang = isCN ? "cn" : "tw";
   const shouldRealtime = page <= REALTIME_MAX_PAGE;
 
-  if (!isAjax && !shouldRealtime) {
-    const htmlPath = pageCache.makeHomeHtmlPath({ lang, page });
-    let diskHtml = await pageCache.readHtml(htmlPath);
+  return pageCache.respond(req, res, { type: "home", page, realtime: shouldRealtime }, async () => {
+    const query = { site: { $nin: siteArr }, ...queryFirt };
 
-    if (diskHtml) {
-      diskHtml = diskHtml.replaceAll(
-        "https://porncvd.com",
-        res.locals.meta.canonical,
-      );
-      res.setHeader("X-Page-Cache", "DISK");
-      res.setHeader("Cache-Control", "public, max-age=180");
-      return res.send(diskHtml);
-    }
-  }
-
-  const query = { site: { $nin: siteArr }, ...queryFirt };
-
-  const result = await Jav.paginate(query, {
-    page,
-    limit,
-    sort: { date: -1 },
-    select:
-      "title title_en img url site tag cat date id path vipView source site",
-    lean: true,
-    leanWithId: false,
-  });
-
-  Object.assign(result, {
-    ...withPageRange(result, { prelink: "/?page=pageTpl" }),
-    userVideo: {
-      docs: [],
-      title: "現正熱播中",
-    },
-  });
-
-  if (isCN) {
-    result.docs = result.docs.map((video) => {
-      const isHanime = video.site == "hanime";
-      if (isHanime) return video;
-
-      return {
-        ...video,
-        title: t(video.title),
-        keywords: t(video.title),
-        desc: t(video.desc),
-      };
+    const result = await Jav.paginate(query, {
+      ...cacheQueryOptions(query),
+      page,
+      limit,
+      sort: { date: -1 },
+      select:
+        "title title_en img url site tag cat date id path vipView source site",
+      lean: true,
+      leanWithId: false,
     });
-  }
-  if (isAjax) {
-    res.setHeader("X-Page-Cache", shouldRealtime ? "REALTIME" : "MISS");
-    return res.json(result);
-  }
 
-  return res.render("index", result, (err, html) => {
-    if (err) throw err;
+    Object.assign(result, {
+      ...withPageRange(result, { prelink: "/?page=pageTpl" }),
+      userVideo: {
+        docs: [],
+        title: "現正熱播中",
+      },
+    });
 
-    if (!shouldRealtime) {
-      const htmlPath = pageCache.makeHomeHtmlPath({ lang, page });
-      pageCache.writeHtmlLazy(htmlPath, html);
+    if (isCN) {
+      result.docs = result.docs.map((video) => {
+        const isHanime = video.site == "hanime";
+        if (isHanime) return video;
+
+        return {
+          ...video,
+          title: t(video.title),
+          keywords: t(video.title),
+          desc: t(video.desc),
+        };
+      });
     }
-
-    res.setHeader("X-Page-Cache", shouldRealtime ? "REALTIME" : "MISS");
-    res.setHeader("Cache-Control", "public, max-age=180");
-    return res.send(html);
+    return result;
   });
 });
 

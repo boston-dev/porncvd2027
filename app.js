@@ -204,6 +204,8 @@ async function start() {
   const port = Number(process.env.PORT || 4350);
   const host = "127.0.0.1"; //0.0.0.0 'localhost';
   app.listen(port, host, () => {
+    // 服务就绪后在后台补齐地图并调度增量更新。
+    require("./utils/sitemap/scheduler").start();
     console.log(
       `[server] listening on http://${host}:${port} env=${process.env.NODE_ENV || "development"}`,
     );

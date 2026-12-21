@@ -12,22 +12,18 @@ dotenv.config({
 dotenv.config()
 
 const mongoose = require("mongoose");
-const path = require("path");
-const fs = require("fs/promises");
-const ejs = require("ejs");
+const warm = require("../utils/cache/warm");
 const OpenCC = require("opencc-js");
 
 const Jav = require("../models/Jav");
 const gNav = require("../nav.json");
 const genreNav = require("../genreNav.json");
-const { buildListMeta } = require("../utils/buildMeta");
-const { withPageRange } = require("../middleware/rateLimit");
 const pageCache = require("../utils/pageCache");
 
 const toCN = OpenCC.Converter({ from: "twp", to: "cn" });
 
-const LIMIT = Number(process.env.PAGE_LIMIT || 40);
-const CONCURRENCY = Number(process.env.CONCURRENCY || 80);
+const LIMIT = 40;
+const CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.CONCURRENCY) || 3));
 const TAG_LIMIT = Number(process.env.TAG_LIMIT || 1000);
 const TAG_MIN_COUNT = Number(process.env.TAG_MIN_COUNT || 500);
 
@@ -44,7 +40,6 @@ const CACHE_LANGS = String(process.env.CACHE_LANGS || "tw,cn")
   .map((v) => v.trim())
   .filter(Boolean);
 
-const SITE_NAME = process.env.SITE_NAME || "porncvd";
 const SITE_URL = (process.env.SITE_URL || "http://127.0.0.1:4350").replace(
   /\/+$/,
   ""
@@ -54,8 +49,6 @@ const queryFirt = { disable: { $ne: 1 } };
 const queryHome = siteArr.length
   ? { site: { $nin: siteArr }, ...queryFirt }
   : { ...queryFirt };
-const SELECT =
-  "title title_en img url site tag cat date id path vipView source site";
 
 const tagNav = require("../nav.json")
   .filter((v) => v.href.includes("/cat"))
@@ -66,11 +59,6 @@ const tagNav = require("../nav.json")
 
 function escapeRegExp(str = "") {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function t(text, typeSite) {
-  if (!text || typeSite === "hanime") return text;
-  return toCN(String(text));
 }
 
 function makeBaseLocals(lang) {
@@ -117,66 +105,6 @@ function makeBaseLocals(lang) {
   };
 }
 
-function makeMockReq({ locals, type, name, page, site: siteFilter = "" }) {
-  const site = new URL(SITE_URL);
-  const proto = site.protocol.replace(":", "") || "https";
-
-  const urlPath = `${locals.basePath}/${type}/${encodeURIComponent(
-    name
-  )}/${page}`.replace(/\/{2,}/g, "/");
-
-  const queryString = siteFilter ? `?site=${encodeURIComponent(siteFilter)}` : "";
-  const fullUrl = `${urlPath}${queryString}`;
-
-  return {
-    protocol: proto,
-    hostname: site.hostname,
-    host: site.host,
-    path: urlPath,
-    url: fullUrl,
-    originalUrl: fullUrl,
-    baseUrl: locals.basePath || "",
-    query: siteFilter ? { site: siteFilter } : {},
-    params: {
-      name,
-      p: String(page),
-    },
-    headers: {
-      host: site.host,
-      "x-forwarded-proto": proto,
-      "x-forwarded-host": site.host,
-    },
-    get(headerName) {
-      const key = String(headerName || "").toLowerCase();
-      if (key === "host") return site.host;
-      return this.headers[key];
-    },
-  };
-}
-
-async function findViewFile(viewName) {
-  const viewsDir = path.join(__dirname, "../views");
-  const htmlPath = path.join(viewsDir, `${viewName}.html`);
-  const ejsPath = path.join(viewsDir, `${viewName}.ejs`);
-
-  try {
-    await fs.access(htmlPath);
-    return htmlPath;
-  } catch (_) {}
-
-  try {
-    await fs.access(ejsPath);
-    return ejsPath;
-  } catch (_) {}
-
-  throw new Error(`View not found: ${htmlPath} or ${ejsPath}`);
-}
-
-async function renderTemplate(viewName, data, locals) {
-  const viewPath = await findViewFile(viewName);
-  return ejs.renderFile(viewPath, { ...locals, ...data }, { async: false });
-}
-
 async function runPool(items, worker, concurrency = CONCURRENCY) {
   let index = 0;
 
@@ -200,50 +128,8 @@ async function getHomeMaxPage() {
     : dbMaxPage;
 }
 
-async function buildHomePage(page, lang) {
-  const locals = makeBaseLocals(lang);
-  const query = siteArr.length
-    ? { site: { $nin: siteArr }, ...queryFirt }
-    : { ...queryFirt };
-
-  const result = await Jav.paginate(query, {
-    page,
-    limit: LIMIT,
-    sort: { date: -1 },
-    select: SELECT,
-    lean: true,
-    leanWithId: false,
-  });
-
-  if (!result.docs.length) return;
-
-  Object.assign(result, {
-    ...withPageRange(result, { prelink: "/?page=pageTpl" }),
-    userVideo: { docs: [], title: "現正熱播中" },
-  });
-
-  if (locals.isCN) {
-    result.docs = result.docs.map((video) => {
-      if (video.site === "hanime") return video;
-
-      return {
-        ...video,
-        title: t(video.title),
-        keywords: t(video.title),
-        desc: t(video.desc),
-      };
-    });
-  }
-
-  locals.meta.canonical = SITE_URL;
-
-  const html = await renderTemplate("index", result, locals);
-  const file = pageCache.makeHomeHtmlPath({ lang, page });
-
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, html, "utf8");
-
-  console.log(`[home] ${lang} page=${page}`);
+function buildHomePage(page, lang) {
+  return warm("home", makeBaseLocals(lang), page);
 }
 
 async function buildHome() {
@@ -253,7 +139,7 @@ async function buildHome() {
   const jobs = [];
 
   for (const lang of CACHE_LANGS) {
-    for (let page = 1; page <= maxPage; page++) {
+    for (let page = 161; page <= maxPage; page++) {
       jobs.push({ page, lang });
     }
   }
@@ -388,95 +274,8 @@ async function getTagMaxPage(name, site = "") {
     : dbMaxPage;
 }
 
-async function buildTagPage(name, page, lang, type = "tag", site = "") {
-  const locals = makeBaseLocals(lang);
-  const query = buildTagQuery(name, site);
-
-  const result = await Jav.paginate(query, {
-    page,
-    limit: LIMIT,
-    sort: { date: -1 },
-    select: SELECT,
-    lean: true,
-    leanWithId: false,
-  });
-
-  if (!result.docs.length) return;
-
-  result.name = name;
-  result.site = site;
-  locals.curSite = site || "";
-
-  const mockReq = makeMockReq({
-    locals,
-    type,
-    name,
-    page,
-    site,
-  });
-
-  locals.meta = buildListMeta({
-    req: mockReq,
-    type,
-    name,
-    page,
-    totalPages: result.totalPages,
-    siteName: SITE_NAME,
-  });
-
-  locals.meta = {
-    ...locals.meta,
-    titlePage: `${name}视频合集`,
-    descPage: `
-      这里整理了与「${name}」相关的精选视频资源，内容更新及时，分类清晰，
-      方便用户快速查找感兴趣的相关作品。
-    `,
-  };
-
-  Object.assign(result, {
-    ...withPageRange(result, {
-      prelink: site
-        ? `/${type}/${encodeURIComponent(name)}/pageTpl?site=${encodeURIComponent(site)}`
-        : `/${type}/${encodeURIComponent(name)}/pageTpl`,
-    }),
-  });
-
-  if (locals.isCN) {
-    result.docs = result.docs.map((video) => {
-      if (video.site === "hanime") return video;
-
-      return {
-        ...video,
-        title: t(video.title),
-        keywords: t(video.title),
-        desc: t(video.desc),
-      };
-    });
-
-    locals.meta = {
-      ...locals.meta,
-      title: t(locals.meta.title),
-      keywords: t(locals.meta.title),
-      desc: t(locals.meta.desc),
-      titlePage: t(locals.meta.titlePage),
-      descPage: t(locals.meta.descPage),
-    };
-  }
-
-  const html = await renderTemplate("boot", result, locals);
-
-  const file = pageCache.makeTagHtmlPath({
-    lang,
-    type,
-    name,
-    page,
-    site,
-  });
-
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, html, "utf8");
-
-  console.log(`[${type}] ${lang} ${name}${site ? `?site=${site}` : ""} page=${page}`);
+function buildTagPage(name, page, lang, type = "tag", site = "") {
+  return warm(type, makeBaseLocals(lang), page, name, site);
 }
 
 function getNameFromNavItem(item) {
@@ -544,7 +343,7 @@ async function buildTag() {
     const jobs = [];
 
     for (const lang of CACHE_LANGS) {
-      for (let page = 1; page <= maxPage; page++) {
+      for (let page = 161; page <= maxPage; page++) {
         jobs.push({ name, site, page, lang });
       }
     }
@@ -570,6 +369,7 @@ async function main() {
   console.log(`[cache] SITE_URL=${SITE_URL}`);
 
   await mongoose.connect(process.env.MONGO_URI, {
+    autoCreate: false,
     autoIndex: false,
     serverSelectionTimeoutMS: 8000,
   });

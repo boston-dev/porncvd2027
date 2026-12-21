@@ -106,4 +106,18 @@ router.get(
 router.get(["/sitemap-tag.xml", "/sitemap-tag.xml.gz"], seo.sitemapTagTop);
 router.get(["/sitemap-cat.xml", "/sitemap-cat.xml.gz"], seo.sitemapCat);
 
+// 只允许已定义的分片名称，实际文件由发布清单决定。
+router.get(
+  /^\/sitemap-(?:home|javs-cn|(?:javs(?:-cn)?|hanime)-[0-9]+)\.xml(?:\.gz)?$/i,
+  seo.sitemapJavsShard,
+);
+
+// 队列过载时不触发会再次查询数据库的随机页面兜底。
+router.use((err, req, res, next) => {
+  if (err.code !== "CACHE_BUSY" || res.headersSent) return next(err);
+  res.set("Retry-After", "2");
+  res.set("Cache-Control", "no-store");
+  return res.status(503).end();
+});
+
 module.exports = router;
