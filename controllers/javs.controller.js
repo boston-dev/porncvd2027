@@ -723,7 +723,7 @@ exports.home = asyncHandler(async (req, res) => {
 
 const { addHotVideo, getHotVideos } = require("../utils/hot-memory");
 exports.view = asyncHandler(async (req, res) => {
-  if (!addHotVideo({ _id: req.body?.id })) {
+  if (!addHotVideo({ _id: req.body?.id }, req.ip, req.get("user-agent") || "")) {
     return res.status(400).json({ code: 1 });
   }
 

@@ -38,7 +38,7 @@ test("同一视频并发读取合并、仅使用可信数据、过滤禁用及�
   assert.equal(lists[1][0].title, "測試");
 });
 
-test("兼容旧文件、最近播放排序、重启及连续 24 小时未播放过期", async t => {
+test("兜底文件独立于实时计数、重启及连续 24 小时未播放过期", async t => {
   const root = await folder(t);
   const legacy = path.join(root, "data", "hot-videos.json");
   await fs.mkdir(path.dirname(legacy));
@@ -55,8 +55,10 @@ test("兼容旧文件、最近播放排序、重启及连续 24 小时未播放�
   const next = createRanking(options);
   assert.equal((await next.getHotVideos()).length, 2);
   time += 86400000;
-  assert.deepEqual(await next.getHotVideos(), []);
+  const fallback = await next.getHotVideos();
+  assert.deepEqual(fallback.map(row => [row._id, row.views]), [[id(1), 0]]);
   next.addHotVideo({ _id: id(2) });
+  await next.saveHotVideos();
   assert.equal((await next.getHotVideos())[0].views, 1);
 });
 
@@ -154,7 +156,9 @@ test("真实路由上报、语言隔离、返回字段、局部模板、空榜�
   await post(id(2));
   const cn = await (await fetch(base + "/zh-CN/hot?ajax=1")).json();
   assert.equal(cn.code, 0);
-  assert.equal(cn.docs[0].views, 2);
+  assert.equal(cn.docs.length, 2);
+  assert.equal(cn.docs[0].views, 1);
+  cn.docs.sort((a, b) => a._id.localeCompare(b._id));
   assert.equal(cn.docs[0].title, "简測試");
   assert.equal(cn.docs[1].title, "測試");
   const tw = await (await fetch(base + "/hot?ajax=1&limit=1")).json();
@@ -167,4 +171,70 @@ test("真实路由上报、语言隔离、返回字段、局部模板、空榜�
   assert.ok(!fragment.includes("<html>"));
   const html = await (await fetch(base + "/zh-CN/hot")).text();
   assert.ok(html.includes('rel="canonical" href="' + base + '/zh-CN/hot"'));
+});
+
+test("文件冷启动、去重、禁用过滤、实时优先、补满 48 条且不写回历史播放量", async t => {
+  const root = await folder(t);
+  const file = path.join(root, "data", "hot-videos.json");
+  await fs.mkdir(path.dirname(file));
+  const seed = [null, { _id: "bad" }, { _id: id(1) },
+    ...Array.from({ length: 80 }, (_, i) => ({ _id: id(i + 1), views: 99999, lastAt: Date.now() }))];
+  await fs.writeFile(file, JSON.stringify(seed));
+  let queries = 0;
+  const rank = createRanking({ root, find: ids => {
+    queries++;
+    return docs(ids.reverse()).filter(d => d._id !== id(2)).map(d => ({ ...d, disable: d._id === id(3) }));
+  } });
+  const cold = await rank.getHotVideos();
+  assert.equal(cold.length, 48);
+  assert.deepEqual(cold.slice(0, 2).map(d => d._id), [id(1), id(4)]);
+  assert.ok(cold.every(d => d.views === 0));
+  assert.equal(queries, 1);
+  rank.addHotVideo({ _id: id(40) });
+  assert.equal(await rank.saveHotVideos(), true);
+  const warm = await rank.getHotVideos();
+  assert.equal(warm[0]._id, id(40));
+  assert.equal(warm[0].views, 1);
+  assert.equal(new Set(warm.map(d => d._id)).size, 48);
+  const counts = JSON.parse(await fs.readFile(path.join(root, ".page-cache/hot-v1/counts.json")));
+  assert.deepEqual(counts.map(d => d.views), [1]);
+  assert.equal(await fs.readFile(file, "utf8"), JSON.stringify(seed));
+  await fs.writeFile(file, "{");
+  rank.addHotVideo({ _id: id(40) });
+  await rank.saveHotVideos();
+  assert.deepEqual((await rank.getHotVideos()).map(d => d.views), [2]);
+});
+
+test("相同来源重复上报、单 IP 限额、窗口恢复及快照刷新", async t => {
+  const root = await folder(t);
+  let time = Date.now();
+  const rank = createRanking({ root, now: () => time, find: docs });
+  const report = (i, ip = "127.0.0.1") => rank.addHotVideo({ _id: id(i) }, ip, "测试");
+  for (let i = 0; i < 100; i++) report(1);
+  report(1, "127.0.0.2");
+  assert.equal((await rank.getHotVideos())[0].views, 2);
+  for (let i = 2; i <= 100; i++) report(i);
+  assert.equal((await rank.getHotVideos()).length, 1);
+  time += 30000;
+  assert.equal((await rank.getHotVideos()).length, 60);
+  time += 30000;
+  report(1);
+  assert.equal((await rank.getHotVideos())[0].views, 3);
+});
+
+test("十万次上报不查询数据库、满缓冲保留已有计数、千次并发读取共用快照", async t => {
+  const root = await folder(t);
+  let queries = 0;
+  const rank = createRanking({ root, find: ids => {
+    queries++;
+    assert.ok(ids.length <= 500);
+    return docs(ids);
+  } });
+  for (let i = 1; i <= 100000; i++) rank.addHotVideo({ _id: id(i) });
+  for (let i = 0; i < 10; i++) rank.addHotVideo({ _id: id(1) });
+  assert.equal(queries, 0);
+  const lists = await Promise.all(Array.from({ length: 1000 }, () => rank.getHotVideos(48)));
+  assert.equal(queries, 1);
+  assert.ok(lists.every(list => list.length === 48 && list[0].views === 11));
+  assert.ok(lists[0].every(row => parseInt(row._id, 16) <= 10000));
 });
