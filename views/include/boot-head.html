@@ -6,6 +6,8 @@
     <link href="/style/css/app.css" rel="stylesheet">
     <link href="/style/css/home.css" rel="stylesheet">
     <link href="/style/css/video.css" rel="stylesheet">
+    <link href="/style/css/favorites.css" rel="stylesheet">
+    <script defer src="/style/js/favorites.js"></script>
     <script src="/style/js/lazyload.min.js"></script>
     <script type="text/javascript" src="/style/js/jquery.min.js"></script>
     <script src="/style/js/hls.min.js"></script>
@@ -77,6 +79,7 @@
             <input class="btn" type="submit" value="Search"
                    style="background:url('/se2.png') no-repeat center center #ec585e;text-indent: -99999px">
         </form>
+        <button type="button" class="fav-open" aria-haspopup="dialog" hidden>♡ 我的收藏 <span data-fav-count></span></button>
         <%if(curSite !='hanime'){%>
         <div class="lang-switch" basePath="<%=basePath%>">
               <%if(isCN){%>
@@ -129,6 +132,18 @@
         </div>
     </div>
 </header>
+<dialog id="fav-panel" aria-labelledby="fav-heading" data-base="<%=basePath%>">
+    <div class="fav-bar">
+        <h2 id="fav-heading">我的收藏 <span data-fav-count></span></h2>
+        <button type="button" id="fav-close" aria-label="<%=isCN ? '关闭' : '關閉'%>" autofocus>×</button>
+    </div>
+    <div class="fav-content">
+        <p><%=isCN ? '仅保存在当前浏览器和域名下，清除网站数据后将丢失。' : '僅保存在目前瀏覽器和網域下，清除網站資料後將遺失。'%></p>
+        <div id="fav-status" role="status"></div>
+        <div id="fav-grid"></div>
+        <button type="button" id="fav-more" hidden><%=isCN ? '加载更多' : '載入更多'%></button>
+    </div>
+</dialog>
 <script>
     $('.lang-switch').click(function(){
         var fullPath = window.location.pathname + window.location.search;

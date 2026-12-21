@@ -1,0 +1,65 @@
+.fav-open, #fav-toggle, #fav-panel button {
+  border: 1px solid #555;
+  border-radius: 8px;
+  background: #303033;
+  color: #fff;
+  font: inherit;
+  line-height: 1.4;
+  padding: 9px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.header .fav-open { margin: 4px 0 4px 12px; }
+[data-fav-count] { color: #ff969b; font-variant-numeric: tabular-nums; }
+.fav-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+#fav-toggle { min-width: 108px; border-color: #ec585e; }
+#fav-toggle[aria-pressed="true"] { background: #b72d3c; }
+#fav-feedback, #fav-status { color: #ffadb2; font-size: 14px; }
+html:has(#fav-panel[open]) { overflow: hidden; }
+#fav-panel {
+  color: #fafafa;
+  background: #1b1b1e;
+  width: min(960px, 94vw);
+  height: min(760px, 86vh);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+}
+#fav-panel[open] { display: flex; flex-direction: column; }
+#fav-panel::backdrop { background: rgb(0 0 0 / 72%); }
+.fav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  border-bottom: 1px solid #38383c;
+}
+#fav-heading { font-size: 20px; margin: 0; color: #fff; }
+#fav-panel #fav-close { font-size: 26px; padding: 0; width: 40px; height: 40px; }
+.fav-content { padding: 14px 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
+.fav-content p { color: #bcbcc4; font-size: 13px; margin: 0 0 16px; }
+#fav-status:not(:empty) { text-align: center; padding: 24px 0; }
+#fav-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 14px; }
+.fav-card a { display: block; color: #fff; }
+.fav-card img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; background: #303033; border-radius: 8px; }
+.fav-card span { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; margin-top: 8px; font-size: 15px; }
+#fav-panel .fav-card button { color: #ff969b; font-size: 14px; background: none; border: 0; padding: 8px 0; }
+#fav-panel #fav-more:not([hidden]) { display: block; margin: 20px auto 0; }
+.fav-open:hover, #fav-toggle:hover, #fav-panel button:hover { border-color: #ff969b; color: #ffced1; }
+@media (max-width: 720px) {
+  #fav-panel {
+    width: 100%; max-width: 100%; height: 100%; height: 100dvh;
+    max-height: 100%; border-radius: 0;
+  }
+  #fav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
+  .fav-content, .fav-bar { padding-inline: 12px; }
+  .fav-content { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+}

@@ -79,6 +79,13 @@
                 ></video>
             </nav>
         </div>
+        <div class="fav-actions">
+            <button type="button" id="fav-toggle" hidden aria-pressed="false"
+                data-id="<%=video._id%>" data-title="<%=video[`title${tplLang}`] || video.title%>"
+                data-img="<%=video.img%>" data-source="<%=video.source%>">♡ 收藏</button>
+            <button type="button" class="fav-open" aria-haspopup="dialog" hidden>我的收藏 <span data-fav-count></span></button>
+            <span id="fav-feedback" role="status"></span>
+        </div>
         <div >
             <!--<h5>APP已上线，推荐APP</h5>-->
             <!--<div>-->
