@@ -54,7 +54,7 @@
     }, 1000); 
 
     function getDeviceType() {
-      const ua = navigator.userAgent;
+      var ua = navigator.userAgent;
 
       if (/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
         return "Mobile";
@@ -63,9 +63,9 @@
       return "Desktop";
     }
     function filterAdsByDevice(list) {
-      const device = getDeviceType();
+      var device = getDeviceType();
 
-      return list.filter(ad => {
+      return list.filter(function (ad) {
         // 没有 type → 通用广告
         if (!ad.type) return true;
 
@@ -244,12 +244,11 @@
 
       $('script[data-ad="' + pos + '"]').remove();
 
-      $('<script>', {
+      $('<script>', $.extend({
         src: src,
         async: true,
-        'data-ad': pos,
-        ...(doc.params || {})
-      }).appendTo('body');
+        'data-ad': pos
+      }, doc.params || {})).appendTo('body');
 
       // ⭐ 记录展示时间
       localStorage.setItem(keyTime, now);

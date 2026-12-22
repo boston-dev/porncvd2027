@@ -14,6 +14,11 @@
   dependencies:
     sparse-bitfield "^3.0.3"
 
+"@swc/wasm@1.16.32":
+  version "1.16.32"
+  resolved "https://registry.npmjs.org/@swc/wasm/-/wasm-1.16.32.tgz#e9f56107c0d83b9da4b5ec46a128c86989bfb70a"
+  integrity sha512-9K3Q5SmBcolimHIl/bNt5Fh56/rBHkZ5xseP+Cjzt4hT76YhIS2NiuJZzvlndlAH+vrsxhKszx3xAxGXzFd+WQ==
+
 "@types/webidl-conversions@*":
   version "7.0.3"
   resolved "https://registry.yarnpkg.com/@types/webidl-conversions/-/webidl-conversions-7.0.3.tgz#1306dbfa53768bcbcfc95a1c8cde367975581859"

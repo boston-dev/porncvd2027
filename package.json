@@ -5,8 +5,13 @@
   "description": "PornCVD stable production backend (Express + Mongoose)",
   "main": "app.js",
   "scripts": {
-    "start": "cross-env NODE_ENV=production node app.js",
+    "build": "node scripts/build-player.js",
+    "build:check": "node scripts/build-player.js --check",
+    "start": "npm run build && cross-env NODE_ENV=production node app.js",
     "dev": "cross-env NODE_ENV=development nodemon app.js"
+  },
+  "devDependencies": {
+    "@swc/wasm": "1.16.32"
   },
   "dependencies": {
     "compression": "^1.7.4",

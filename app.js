@@ -9,6 +9,9 @@ dotenv.config({
 // 再加载通用
 dotenv.config();
 
+// 生产启动时只校验一次，避免缺少播放脚本时上线后才出现详情页错误。
+if (process.env.NODE_ENV === "production") require("./scripts/build-player").verify();
+
 const { startHotMemory, stopHotMemory } = require("./utils/hot-memory");
 startHotMemory();
 

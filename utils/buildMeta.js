@@ -87,6 +87,18 @@ async function saveRankJson({ site, data }) {
 
   return filePath;
 }
+const { randomBytes } = require("node:crypto");
+
+// 仅用于详情页的可逆混淆。掩码随页面下发，不能替代媒体服务器鉴权。
+function maskPlaybackUrl(url) {
+  if (!url) return "";
+  const bytes = Buffer.from(url, "utf8");
+  const mask = randomBytes(bytes.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] ^= mask[i];
+  return "v2." + Buffer.concat([mask, bytes]).toString("base64");
+}
+
+// 旧版 AJAX 调用方仍使用原编码。
 function encUrl(url) {
   const b64 = Buffer.from(url, "utf8").toString("base64");
   let out = "";
@@ -95,4 +107,4 @@ function encUrl(url) {
   }
   return out;
 }
-module.exports = {encUrl, buildListMeta,sanitizeUnicode,saveRankJson };
+module.exports = {encUrl, maskPlaybackUrl, buildListMeta,sanitizeUnicode,saveRankJson };

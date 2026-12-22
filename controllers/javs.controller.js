@@ -3,6 +3,7 @@ const asyncHandler = require("../utils/asyncHandler");
 const crypto = require("../middleware/crypto");
 const {
   encUrl,
+  maskPlaybackUrl,
   buildListMeta,
   sanitizeUnicode,
   saveRankJson,
@@ -491,7 +492,7 @@ exports.detail = [
     }
     video.title = title;
     video.desc = desc;
-    video.url = encUrl(video.url);
+    video.url = req.query.ajax ? encUrl(video.url || "") : maskPlaybackUrl(video.url);
     const img = `${video.source}${video.img}`;
     const uploadDate = new Date(Number(video.date || Date.now()))
       .toISOString()
