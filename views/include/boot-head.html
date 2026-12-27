@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="<%= isCN ? 'zh-Hans' : 'zh-Hant' %>">
 <head>
     <%- include meta.html%>
     <link href="/style/css/bootstrap.min.css" rel="stylesheet">
@@ -8,17 +8,45 @@
     <link href="/style/css/video.css" rel="stylesheet">
     <link href="/style/css/favorites.css" rel="stylesheet">
     <script defer src="/style/js/favorites.js"></script>
-    <script src="/style/js/lazyload.min.js"></script>
     <script type="text/javascript" src="/style/js/jquery.min.js"></script>
+    <% if (typeof video !== "undefined" && video && video.url) { %>
     <script src="/style/js/hls.min.js"></script>
     <script src="/style/js/DPlayer.min.js"></script>
     <script src="/style/js/fluidplayer.min.js"></script>
-
-          <!-- <link rel="stylesheet" href="/openplayer/openplayer.css" />
-        <script src="/openplayer/openplayer.js"></script>
-    <script src="/openplayer/openplayer-hls.js"></script>
-    <script src="/openplayer/openplayer-ads.js"></script> -->
+    <% } %>
+    <script>
+        document.addEventListener("load", function (event) {
+            var img = event.target;
+            if (img.tagName === "IMG" && img.classList.contains("video-list-image")) {
+                img.setAttribute("data-cover-ready", "1");
+            }
+        }, true);
+        // 捕获首屏和后插入的封面错误。仅重试一次旧版 WebP 对应的原图。
+        document.addEventListener("error", function (event) {
+            var img = event.target;
+            if (img.tagName !== "IMG" || !img.classList.contains("video-list-image")) return;
+            img.removeAttribute("data-cover-ready");
+            var src = img.getAttribute("src") || "";
+            var path = src.split(/[?#]/, 1)[0];
+            var original = path.replace(/[.]webp$/i, "") + src.slice(path.length);
+            if (original !== src && !img.hasAttribute("data-retried")) {
+                img.setAttribute("data-retried", "1");
+                img.src = original;
+            } else {
+                img.removeAttribute("src");
+            }
+        }, true);
+    </script>
     <style>
+        .video-list .video-list-image { aspect-ratio: 16 / 9; background: #242424; }
+        .video-list .video-list-image:not([data-cover-ready]) {
+            color: transparent;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='white' fill-opacity='.28' d='M11 5L42 24L11 43Z'/%3E%3C/svg%3E");
+            background-size: 24px 24px;
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+        .video-list .video-list-image:not([src]) { font-size: 0; }
         .header{
             position: static;
         }
@@ -74,7 +102,7 @@
                 </ul>
             </div>
         </nav>
-        <form id="searchDesktopForm" class="search" action="/search/javs">
+        <form id="searchDesktopForm" class="search" action="<%=basePath%>/search/javs">
             <input class="search-txt" type="text" name="search_query" placeholder="search" value="">
             <input class="btn" type="submit" value="Search"
                    style="background:url('/se2.png') no-repeat center center #ec585e;text-indent: -99999px">

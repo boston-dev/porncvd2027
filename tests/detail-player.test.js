@@ -68,6 +68,19 @@ for (const file of ["detail-player.js", "detail-player.min.js"]) {
         const el = { src: url, canPlayType: () => "probably" };
         video.customType.customHls(el);
         assert.equal(el.src, url);
+        // 模拟支持 MSE 的浏览器，验证跨域签名参数完整传给 Hls.js。
+        let loaded, attached;
+        class Hls {
+          static isSupported() { return true; }
+          static Events = { ERROR: "error" };
+          loadSource(src) { loaded = src; }
+          attachMedia(media) { attached = media; }
+          on() {}
+        }
+        context.window.Hls = context.Hls = Hls;
+        video.customType.customHls(el);
+        assert.equal(loaded, url);
+        assert.equal(attached, el);
       }
       tick();
       now += 14999;

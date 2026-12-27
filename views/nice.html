@@ -47,8 +47,8 @@
     </style>
 
     <div class="my-2 px-1 videotitle">
-        <h4 class="vtitle min-mx--30 ">
-            <span><%=video[`title${tplLang}`]%></span></h4>
+        <h1 class="h4 vtitle min-mx--30 ">
+            <span><%=video[`title${tplLang}`] || video.title%></span></h1>
     </div>
     <div class="js-vserson hidden"></div>
     <div class="hidden js-vaid-box">
@@ -63,13 +63,6 @@
 
             <nav id="dplayer" style="height: 100%;width: 100%;">
                 
-                 <% if (meta?.jsonLd?.contentUrl) { %>
-                <video width="1" height="1" muted preload="none" playsinline controls
-                style="position:absolute;left:-9999px;top:-9999px"
-                poster="<%= meta?.og?.image %>">
-                <source src="<%= meta?.jsonLd?.contentUrl %>" type="video/mp4">
-                </video>
-                <% } %>
                  <video
                 id="video-player"
                 controls
@@ -106,7 +99,7 @@
             <%
             for(let k=0;k<video.tag.length;k++){
             %>
-            <a href="/tag/<%=video.tag[k]%>/<% if(curSite){%>?site=<%=curSite%><%}%>" class="btn my-1 btn-secondary btn-sm"><%=video.tag[k]%></a>
+            <a href="<%=basePath%>/tag/<%=encodeURIComponent(video.tag[k])%>/<% if(curSite){%>?site=<%=curSite%><%}%>" class="btn my-1 btn-secondary btn-sm"><%=video.tag[k]%></a>
             <%
             }
             %>
@@ -124,13 +117,7 @@
 
 
         <div class="m-movies js-m-movies clearfix">
-            <h1 class="title min-mx--30 px-1">
-                <strong>
-                    <a href="javascript:;">
-                        Related video
-                    </a>
-                </strong>
-            </h1>
+            <h2 class="h1 title min-mx--30 px-1"><%=isCN ? "相关视频" : "相關影片"%></h2>
             <div class="js-vserson"></div>
             <%
             if(typeof docs != "undefined"){
@@ -144,8 +131,7 @@
 
     </div>
     
-    <input type="hidden" data-type="<%=video.site%>" data-source="<%=video.source%>" data-img="<%=video.img%>" id="video-in" data-text="<%=tplLang ? 'The order number is a vip certificate, please copy and keep it, remember' : '訂單號為vip憑證，請複制保持，切記' %>" value="<%= video.url %>">
-    <script><%- include(isProd ? "include/detail-player.min.js" : "include/detail-player.js") %></script>
+    <%- include include/player-init.html%>
 </div>
 
 <%- include include/boot-footer.html%>

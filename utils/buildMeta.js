@@ -1,65 +1,35 @@
-function buildAbsUrl(req, path) {
-  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-  const host = (req.headers['x-forwarded-host'] || req.headers.host).split(',')[0].trim();
-  const url = new URL(`${proto}://${host}${path}`);
-  const site = (req.query.site || '').toString().trim();
-  if (site) url.searchParams.set('site', site);
-  return url.toString();
-}
+const { getSiteUrl } = require("../middleware/crypto");
 
-function normalizeNameForSeo(name) {
-  const s = Array.isArray(name) ? name.filter(Boolean).join(' ') : String(name || '');
-  return decodeURIComponent(s).trim().replace(/\s+/g, ' ');
-}
-
-function buildListMeta({ req, type, name, page, totalPages, siteName = 'porncvd' }) {
-  const kw = normalizeNameForSeo(name);
-  const isBadKw = !kw || kw.length > 40;         // 关键词太长/空 -> 当垃圾页
-  const isBadPage = !Number.isFinite(page) || page < 1 || page > (totalPages || 1) || page > 200;
-
-  const basePath = `/${type}/${encodeURIComponent(kw)}/`; // 注意：保持你路由风格
-  const pagePath = page > 1 ? `${basePath}${page}` : basePath;
-
-  const canonical = buildAbsUrl(req, pagePath);
-
-  // title/desc
-const typeLabel = type === 'tag' ? '影片合集' : '分類影片';
-
-const titleBase = `${kw}${typeLabel} - ${siteName}`;
-const title =
-  page > 1
-    ? `${kw}${typeLabel} - 第${page}頁 - ${siteName}`
-    : titleBase;
-
-const descBase =
-  type === 'tag'
-    ? `這裡整理了與「${kw}」相關的精選影片資源，內容更新即時、分類清晰，方便快速查找感興趣的相關作品。`
-    : `收錄${kw}分類影片合集，依更新時間與熱門程度瀏覽，支援分頁與篩選。`;
-
-const desc =
-  page > 1
-    ? `${descBase}（第${page}頁）`
-    : descBase;
-
-
-
-  // prev/next
-  const prev = page > 1 ? buildAbsUrl(req, page === 2 ? basePath : `${basePath}${page - 1}`) : '';
-  const next = (totalPages && page < totalPages) ? buildAbsUrl(req, `${basePath}${page + 1}`) : '';
-
-  // robots：坏关键词/坏分页/空结果 -> noindex
-  const robots = (isBadKw || isBadPage || (totalPages === 0))
-    ? 'noindex,follow,noarchive'
-    : 'index,follow,noarchive';
-
+// route 不带语言前缀，首页简体入口为 /zh-CN。
+function pageLinks(req, route, bilingual = true) {
+  const origin = getSiteUrl(req);
+  const tw = origin + route;
+  if (!bilingual) return { canonical: tw };
+  const cn = origin + "/zh-CN" + route.replace(/^\/(?=\?|$)/, "");
   return {
-    title,
-    keywords: `${kw},${type},${siteName}`,
-    desc,
-    canonical,
-    prev,
-    next,
-    robots,
+    canonical: req.path.startsWith("/zh-CN") ? cn : tw,
+    alternates: { "zh-Hant": tw, "zh-Hans": cn, "x-default": tw },
+  };
+}
+
+function buildListMeta({ req, type, name, slug = name, page, totalPages, siteName = "porncvd" }) {
+  const genre = type === "genre";
+  const base = genre ? "/genre" : "/" + type + "/" + encodeURIComponent(slug) + "/";
+  const site = genre ? "" : String(req.query.site || "").trim();
+  const route = base + (page > 1 ? (genre ? "/" : "") + page : "") +
+    (site ? "?site=" + encodeURIComponent(site) : "");
+  const suffix = page > 1 ? " - 第" + page + "頁" : "";
+  const label = name + (type === "tag" ? "影片合集" : "分類影片");
+  const invalid = !name || name.length > 40 || !Number.isFinite(page) ||
+    page < 1 || page > (totalPages || 0) || page > 200;
+  return {
+    ...pageLinks(req, route, !genre),
+    title: label + suffix + " - " + siteName,
+    keywords: name,
+    desc: "瀏覽「" + name + "」的影片，依更新時間排列。" + suffix,
+    titlePage: label + suffix,
+    descPage: "依更新時間瀏覽「" + name + "」的相關影片。",
+    robots: invalid ? "noindex,follow" : undefined,
   };
 }
 
@@ -107,4 +77,4 @@ function encUrl(url) {
   }
   return out;
 }
-module.exports = {encUrl, maskPlaybackUrl, buildListMeta,sanitizeUnicode,saveRankJson };
+module.exports = {pageLinks, encUrl, maskPlaybackUrl, buildListMeta,sanitizeUnicode,saveRankJson };

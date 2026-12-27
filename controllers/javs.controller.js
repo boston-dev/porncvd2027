@@ -5,6 +5,7 @@ const {
   encUrl,
   maskPlaybackUrl,
   buildListMeta,
+  pageLinks,
   sanitizeUnicode,
   saveRankJson,
 } = require("../utils/buildMeta");
@@ -66,6 +67,7 @@ function cacheQueryOptions(query) {
 exports.search = [
   searchLimiter,
   asyncHandler(async (req, res) => {
+    res.setHeader("X-Robots-Tag", "noindex, follow");
     let qRaw = String(req.query.search_query || "").trim();
 
     const MAX_SEARCH_PAGE = 2;
@@ -77,21 +79,25 @@ exports.search = [
     if (page > MAX_SEARCH_PAGE) {
       return res.redirect(
         301,
-        `/search/javs?search_query=${encodeURIComponent(qRaw)}&page=${MAX_SEARCH_PAGE}`,
+        `${res.locals.basePath}/search/javs?search_query=${encodeURIComponent(qRaw)}&page=${MAX_SEARCH_PAGE}`,
       );
     }
 
     // 搜索词过长直接拒绝
     if (qRaw.length > 40) {
-      return res.render("NotFound");
+      return res.status(404).render("NotFound");
     }
 
     // 空搜索回首页
     if (!qRaw || qRaw.length < 2) {
-      return res.render("NotFound");
+      return res.status(404).render("NotFound");
     }
 
     const { t, isCN } = res.locals;
+    res.locals.meta = {
+      title: qRaw + (isCN ? " 搜索结果" : " 搜尋結果") + " - " + (process.env.SITE_NAME || "porncvd"),
+      desc: qRaw, keywords: qRaw, robots: "noindex,follow",
+    };
 
     // 简体环境转繁体搜索
     if (isCN) {
@@ -112,7 +118,7 @@ exports.search = [
       .skip(skip)
       .limit(limit + 1)
       .select(
-        "title title_en img url site tag cat date id path vipView source desc",
+        "title title_en img site tag cat date id path vipView source desc",
       )
       .maxTimeMS(12000).lean(), 20000);
     docs = docs.slice();
@@ -161,7 +167,7 @@ exports.search = [
 
     Object.assign(result, {
       ...withPageRange(result, {
-        prelink: `/search/javs?search_query=${encodeURIComponent(
+        prelink: `${res.locals.basePath}/search/javs?search_query=${encodeURIComponent(
           qRaw,
         )}&page=pageTpl`,
       }),
@@ -179,24 +185,12 @@ exports.search = [
 function escapeRegExp(str = "") {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
-function buildPrelinkByUrl(req, pageTpl = "pageTpl") {
-  // 原始路径：/cat/台灣/2  或 /tag/自拍  或 /genre/2
-  const base = req.path.replace(/\/+$/, ""); // 去掉末尾 /
-
-  // 如果末尾是 /数字  => 替换成 /pageTpl
-  if (/\/\d+$/.test(base)) {
-    return base.replace(/\/\d+$/, `/${pageTpl}`);
-  }
-
-  // 如果末尾不是数字 => 直接追加 /pageTplp
-  return `${base}/${pageTpl}`;
-}
 exports.tag = asyncHandler(async (req, res) => {
-  const site = decodeURIComponent((req.query.site || "").trim());
+  const site = String(req.query.site || "").trim();
 
-  const rawName = decodeURIComponent((req.params.name || "").trim());
+  const rawName = (req.params.name || "").trim();
   if (!rawName || rawName.length < 2) {
-    return res.render("NotFound");
+    return res.status(404).render("NotFound");
   }
   let name = rawName.toLowerCase();
 
@@ -222,11 +216,11 @@ exports.tag = asyncHandler(async (req, res) => {
 
   const { t, isCN } = res.locals;
 
-  const type = "tag";
+  const type = req.path.includes("/cat/") ? "cat" : "tag";
   const shouldRealtime = page <= REALTIME_MAX_PAGE;
 
   return pageCache.respond(req, res, {
-    type: req.path.includes("/cat/") ? "cat" : "tag",
+    type,
     name, site, page, realtime: shouldRealtime,
   }, async () => {
     let keywords = Array.isArray(name) ? name : [name];
@@ -245,7 +239,7 @@ exports.tag = asyncHandler(async (req, res) => {
 
     let query = optRegexp.length ? { tag: { $in: optRegexp } } : {};
 
-    let prelink = buildPrelinkByUrl(req);
+    let prelink = res.locals.basePath + "/" + type + "/" + encodeURIComponent(rawName) + "/pageTpl";
 
     Object.assign(query, queryFirt);
 
@@ -254,9 +248,7 @@ exports.tag = asyncHandler(async (req, res) => {
 
       Object.assign(query, { site });
 
-      prelink.includes("?")
-        ? (prelink += `&site=${site}`)
-        : (prelink += `?site=${site}`);
+      prelink += "?site=" + encodeURIComponent(site);
     }
 
     if (name == "porn5f") {
@@ -274,7 +266,7 @@ exports.tag = asyncHandler(async (req, res) => {
         date: -1,
       },
       select:
-        "title title_en img url site tag cat date id path vipView source site",
+        "title title_en img site tag cat date id path vipView source site",
       lean: true,
       leanWithId: false,
     });
@@ -284,23 +276,12 @@ exports.tag = asyncHandler(async (req, res) => {
     res.locals.meta = buildListMeta({
       req,
       type,
+      slug: rawName,
       name,
       page,
-      totalPages: result.totalPages,
+      totalPages: result.docs.length ? result.totalPages : 0,
       siteName: process.env.SITE_NAME,
     });
-
-    res.locals.meta = {
-      ...res.locals.meta,
-
-      titlePage: `${name}视频合集`,
-
-      descPage: `
-        这里整理了与「${name}」相关的精选视频资源，
-        内容更新及时，分类清晰，
-        方便用户快速查找感兴趣的相关作品。
-      `,
-    };
 
     Object.assign(result, {
       ...withPageRange(result, {
@@ -344,7 +325,6 @@ exports.genre = asyncHandler(async (req, res) => {
   const shouldRealtime = page <= REALTIME_MAX_PAGE;
 
   res.locals.curSite = "hanime";
-  res.locals.meta.canonical = crypto.getSiteUrl(req);
 
   return pageCache.respond(req, res, {
     type: "genre", site: req.query.site || "", page, realtime: shouldRealtime,
@@ -362,7 +342,7 @@ exports.genre = asyncHandler(async (req, res) => {
       limit,
       sort: { date: -1 },
       select:
-        "title title_en img url site tag cat date id path vipView source site",
+        "title title_en img site tag cat date id path vipView source site",
       lean: true,
       leanWithId: false,
     });
@@ -373,78 +353,42 @@ exports.genre = asyncHandler(async (req, res) => {
 
     res.locals.meta = buildListMeta({
       req,
-      type: "cat",
+      type: "genre",
       name: "動漫",
       page,
-      totalPages: result.totalPages,
+      totalPages: result.docs.length ? result.totalPages : 0,
       siteName: process.env.SITE_NAME,
     });
     return result;
   });
 });
-// 随机取一个“可播放”的视频（你按自己字段改筛选条件）
-async function pickOnePlayableVideo(site) {
-  const match = {};
-  const [doc] = await Jav.aggregate([
-    { $match: match },
-    { $sample: { size: 1 } },
-    { $project: slectConfig },
-  ]);
-  console.log(doc);
-  return doc;
-}
-/**
- * Detail: strongest stability.
- * - detail limiter
- * - ObjectId regex validation BEFORE hitting Mongo
- * - unified fallback page on invalid/404
- */
 exports.detail = [
   detailLimiter,
   asyncHandler(async (req, res) => {
-    if (req.url.includes("/javs/realte.html")) return res.redirect("/");
-
-    const raw = req.params.id || "";
-    let id = raw.replace(/\.html$/i, "");
-    const { t, isCN } = res.locals;
-    // ✅ fast ObjectId regex validation
-    if (id.length !== 24 || !/^[a-f\d]{24}$/i.test(id)) {
-      return res.redirect("/");
-      // return renderFallback(req, res, { status: 404, view: 'boot', limit: 16 });
-    }
+    const id = (req.params.id || "").replace(/\.html$/i, "");
+    const { t, isCN, playerOnly } = res.locals;
+    // 页面含按请求生成的播放数据，避免代理混用 HTML、AJAX 或已过期的签名。
+    res.setHeader("Cache-Control", "private, no-store");
+    if (req.query.ajax) res.setHeader("X-Robots-Tag", "noindex");
+    if (!/^[a-f\d]{24}$/i.test(id)) return res.status(404).render("NotFound");
 
     let video = await pageCache.data("detail", [id.toLowerCase()],
       () => Jav.findById(id).select(slectConfig).maxTimeMS(12000).lean(), 30000);
-    if (video) video = { ...video };
-
+    // 原记录恢复后优先使用原片。只读历史映射，不再为缺失 ID 随机配片。
     if (!video) {
-      const oldId = id;
-      const findQuery = { oldId };
-      let map = await OldUrlMap.findOne(findQuery).lean();
-      if (!map) {
-        const picked = await pickOnePlayableVideo();
-        // 用 upsert 防并发：同一个 oldId 只会插入一次
-        await OldUrlMap.findOneAndUpdate(
-          { oldId },
-          {
-            $setOnInsert: {
-              oldId,
-              newId: picked._id,
-            },
-          },
-          { upsert: true, new: true },
-        );
-        video = picked;
-      } else {
-        video = await Jav.findById(map.newId).lean();
-        if (!video) return res.redirect("/");
-      }
-      //return renderFallback(req, res, { status: 200, view: '404', limit: 16 });
-      //随机取出16个数据，第一个当做 播放视频详情，其他当做推荐
+      const map = await OldUrlMap.findOne({ oldId: id }).select("newId").maxTimeMS(3000).lean();
+      if (map) video = await Jav.findById(map.newId).select(slectConfig).maxTimeMS(12000).lean();
     }
-    if (video.disable) {
-      return renderFallback(req, res, { status: 200, view: "404", limit: 16 });
+    if (!video || video.disable || typeof video.url !== "string" || !video.url.trim()) {
+      if (playerOnly) return res.status(404).end();
+      // 旧地址可能集中回访，避免每个 404 都执行全表随机抽样。
+      const docs = await pageCache.data("missing-recommendations", [], () =>
+        Jav.find(queryFirt).sort({ _id: -1 }).limit(16)
+          .select("title img site source").maxTimeMS(1500).lean(), 30000
+      ).catch(() => []);
+      return res.status(404).render("404", { docs });
     }
+    video = { ...video };
     const isHanime = video.site == "hanime";
     if (isHanime) {
       res.locals.curSite = "hanime";
@@ -452,13 +396,14 @@ exports.detail = [
 
     const tags = Array.isArray(video.tag) ? video.tag.filter(Boolean) : [];
     const relateDoc = {
+      ...queryFirt,
       _id: { $ne: video._id },
       ...(tags.length ? { tag: { $in: tags } } : {}),
     };
     if (video.site === "hanime") relateDoc.site = { $eq: "hanime" };
     else relateDoc.site = { $ne: "hanime" };
 
-    const related = await pageCache.data("related", [String(video._id), video.site, tags], () => Jav.find(relateDoc)
+    const related = playerOnly ? [] : await pageCache.data("related", [String(video._id), video.site, tags], () => Jav.find(relateDoc)
       .sort({ date: -1 })
       .limit(22)
       .select({
@@ -477,7 +422,8 @@ exports.detail = [
 
     const SITE = crypto.getSiteUrl(req);
 
-    const url = `${SITE}${res.locals.basePath}/javs/${video._id}.html`;
+    const route = "/javs/" + video._id + ".html";
+    const links = pageLinks(req, route, !isHanime);
     let title = sanitizeUnicode(video.title || "Video");
     let desc = sanitizeUnicode((video.desc || title).slice(0, 160));
     if (isCN && !isHanime) {
@@ -492,38 +438,38 @@ exports.detail = [
     }
     video.title = title;
     video.desc = desc;
-    video.url = req.query.ajax ? encUrl(video.url || "") : maskPlaybackUrl(video.url);
-    const img = `${video.source}${video.img}`;
-    const uploadDate = new Date(Number(video.date || Date.now()))
-      .toISOString()
-      .replace(/\.\d{3}Z$/, "Z");
-    const contentUrl = `${SITE}/placeholder/${video._id}.mp4`;
+    const ajax = req.query.ajax && !playerOnly;
+    video.url = ajax ? encUrl(video.url || "") : maskPlaybackUrl(video.url);
+    let img;
+    if (video.img) {
+      try {
+        const cover = new URL(/^https?:\/\//i.test(video.img) ? video.img : (video.source || "") + video.img, SITE);
+        if (/^https?:$/.test(cover.protocol)) img = cover.href;
+      } catch { /* 无效封面不应中断播放 */ }
+    }
+    const date = new Date(Number(video.date));
+    const validDate = +date > 0 && +date <= Date.now();
     res.locals.meta = {
-      title: `${title} - ${process.env.SITE_NAME}`,
-      keywords: Array.isArray(video.tag) ? video.tag.join(",") : "",
+      title: title + " - " + (process.env.SITE_NAME || "porncvd"),
+      keywords: tags.join(","),
       desc,
-      canonical: url,
-      og: {
-        type: "video.movie",
-        title,
-        desc,
-        image: img,
-      },
-
-      // ✅ VideoObject（SEO 核心）
-      jsonLd: {
+      ...links,
+      og: { type: "video.movie", title, desc, image: img },
+      jsonLd: !playerOnly && video.url && img && validDate ? {
         "@context": "https://schema.org",
         "@type": "VideoObject",
         name: title,
         description: desc,
         thumbnailUrl: [img],
-        uploadDate: uploadDate,
-        embedUrl: url,
-        contentUrl: contentUrl,
-      },
+        uploadDate: date.toISOString(),
+        embedUrl: SITE + (isHanime ? "" : res.locals.basePath) + "/player" + route,
+      } : undefined,
     };
+    if (playerOnly) {
+      return res.render("player", { video });
+    }
     const fentData = { video, docs };
-    if (req.query.ajax) return res.send(fentData);
+    if (ajax) return res.send(fentData);
 
     return res.render("nice", fentData);
   }),
@@ -671,7 +617,6 @@ async function getWatchingList({ siteArr = [], limit = 10 }) {
 
 exports.home = asyncHandler(async (req, res) => {
   const { siteArr } = res.locals;
-  res.locals.meta.canonical = crypto.getSiteUrl(req);
 
   const MAX_SAFE_PAGE = 2869;
 
@@ -692,13 +637,23 @@ exports.home = asyncHandler(async (req, res) => {
       limit,
       sort: { date: -1 },
       select:
-        "title title_en img url site tag cat date id path vipView source site",
+        "title title_en img site tag cat date id path vipView source site",
       lean: true,
       leanWithId: false,
     });
 
+    const suffix = page > 1 ? " - 第" + page + (isCN ? "页" : "頁") : "";
+    const label = isCN ? "最新成人视频" : "最新成人影片";
+    res.locals.meta = {
+      ...pageLinks(req, page > 1 ? "/?page=" + page : "/"),
+      title: label + suffix + " - " + (process.env.SITE_NAME || "porncvd"),
+      titlePage: label + suffix,
+      desc: isCN ? "按更新时间浏览最新视频，探索热门分类和标签。" : "依更新時間瀏覽最新影片，探索熱門分類和標籤。",
+      keywords: label,
+      robots: result.docs.length ? undefined : "noindex,follow",
+    };
     Object.assign(result, {
-      ...withPageRange(result, { prelink: "/?page=pageTpl" }),
+      ...withPageRange(result, { prelink: (res.locals.basePath || "/") + "?page=pageTpl" }),
       userVideo: {
         docs: [],
         title: "現正熱播中",
@@ -740,7 +695,7 @@ exports.hot = asyncHandler(async (req, res) => {
 
   limit = Math.min(limit, 48);
 
-  const { basePath, isCN, t } = res.locals;
+  const { isCN, t } = res.locals;
   const docs = await getHotVideos(limit);
   if (isCN) {
     for (const video of docs) {
@@ -751,7 +706,8 @@ exports.hot = asyncHandler(async (req, res) => {
     ...res.locals.meta,
     title: isCN ? "热门视频 - " + (process.env.SITE_NAME || "porncvd")
       : "熱門影片 - " + (process.env.SITE_NAME || "porncvd"),
-    canonical: crypto.getSiteUrl(req) + basePath + "/hot",
+    ...pageLinks(req, "/hot"),
+    desc: isCN ? "浏览近期热门视频。" : "瀏覽近期熱門影片。",
   };
   if (!docs.length) res.setHeader("X-Robots-Tag", "noindex, follow");
   const result = {

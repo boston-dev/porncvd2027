@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="<%= isCN ? 'zh-Hans' : 'zh-Hant' %>">
+<head>
+  <%- include include/meta.html%>
+  <script src="/style/js/hls.min.js"></script>
+  <script src="/style/js/DPlayer.min.js"></script>
+  <style>html,body,#dplayer{margin:0;width:100%;height:100%;background:#000}</style>
+</head>
+<body>
+  <div id="dplayer"><video id="video-player" controls playsinline webkit-playsinline></video></div>
+  <%- include include/player-init.html%>
+</body>
+</html>

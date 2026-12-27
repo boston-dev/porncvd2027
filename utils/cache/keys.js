@@ -11,7 +11,7 @@ function pageKey(type, { lang = "tw", page, site = "", name = "", origin, mobile
   ajax = false, limit = 40, siteArr, route, forwarded = "" }) {
   const base = origin || (process.env.SITE_URL || "http://127.0.0.1:4350").replace(/\/+$/, "");
   return key(type, [
-    base, forwarded, lang, page, limit, site, name, mobile, ajax,
+    "seo-4", base, forwarded, lang, page, limit, site, name, mobile, ajax,
     route || (type === "tag" || type === "cat"
       ? (lang === "cn" ? "/zh-CN" : "") + "/" + type + "/" + encodeURIComponent(name) + "/" + page : ""),
     type === "home" ? [...(siteArr || JSON.parse(process.env.siteArr || "[]"))].sort() : [],

@@ -23,15 +23,23 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   process.env.PAGE_DISK_CACHE_ENABLED = "1";
   const Jav = require("../models/Jav");
   const row = { _id: "123456789012345678901234", title: "測試", url: "a", site: "test", tag: ["自拍"],
-    source: "", img: "", date: 1000000000000, desc: "描述" };
+    source: "https://img.test", img: "/a.jpg.webp?x=1&y=2", date: 1000000000000, desc: "描述" };
   let calls = 0;
-  Jav.paginate = async (query, { page, limit }) => {
+  Jav.paginate = async (query, { page, limit, select }) => {
+    assert.doesNotMatch(select, /\burl\b/);
     calls++;
     await new Promise(resolve => setTimeout(resolve, 20));
-    return { docs: [row], page, limit, totalPages: 300, totalDocs: 12000, hasNextPage: true };
+    const { url, ...card } = row;
+    return { docs: [card], page, limit, totalPages: 300, totalDocs: 12000, hasNextPage: true };
   };
   function chain(value) {
-    return { maxTimeMS() { return this; }, sort() { return this; }, select() { return this; }, skip() { return this; },
+    return { maxTimeMS() { return this; }, sort() { return this; }, select(fields) {
+        if (typeof fields === "string" && Array.isArray(value)) {
+          const keys = new Set(["_id", ...fields.split(" ")]);
+          value = value.map(v => Object.fromEntries(Object.entries(v).filter(([k]) => keys.has(k))));
+        }
+        return this;
+      }, skip() { return this; },
       limit() { return this; }, lean: async () => { calls++; return value; } };
   }
   Jav.findById = () => chain(row);
@@ -45,6 +53,8 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   app.set("views", path.join(cwd, "views"));
   app.engine("html", require("ejs").renderFile);
   app.set("view engine", "html");
+  app.use(require("helmet")({ contentSecurityPolicy: false }));
+  app.use(express.static(path.join(cwd, "public")));
   app.use(require("compression")());
   app.use(express.json());
   function locals(cn) {
@@ -57,6 +67,7 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
     req.headers.host = "example.org";
     req.headers["x-forwarded-proto"] = "https";
     Object.assign(res.locals, locals(req.path.startsWith("/zh-CN")));
+    res.locals.isProd = req.headers["x-test-production"] === "1";
     next();
   });
   app.use(routes);
@@ -153,4 +164,106 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   await fs.unlink(store.file(store.root, updated.files["sitemap-javs.xml"]));
   assert.equal((await get("/sitemap-javs.xml")).status, 503);
   assert.equal(calls, start);
+
+  const noPlayer = /\/style\/js\/(?:hls|DPlayer|fluidplayer|lazyload)\.min\.js/;
+  for (const route of ["/", "/zh-CN", "/cat/abc/", "/tag/abc/", "/genre", "/search/javs?search_query=abc"]) {
+    const response = await get(route);
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(response.body.toString(), noPlayer);
+    assert.ok(response.body.toString().includes('src="https://img.test/a.jpg.webp?x=1&amp;y=2"'));
+  }
+  const cnHome = (await get("/zh-CN?page=2")).body.toString();
+  assert.ok(cnHome.includes('rel="canonical" href="https://example.org/zh-CN?page=2"'));
+  assert.ok(cnHome.includes('hreflang="zh-Hant" href="https://example.org/?page=2"'));
+  assert.ok(cnHome.includes('href="/zh-CN?page=3"'));
+  assert.match((await get("/search/javs?search_query=abc")).h["x-robots-tag"], /noindex/);
+  assert.equal((await get("/search/javs")).status, 404);
+  for (let i = 0; i < 2; i++) {
+    const deep = (await get("/zh-CN/cat/abc/201?site=hanime")).body.toString();
+    assert.ok(deep.includes('rel="canonical" href="https://example.org/zh-CN/cat/abc/201?site=hanime"'));
+    assert.ok(deep.includes('name="robots" content="noindex,follow"'));
+  }
+  assert.ok((await get("/genre/2")).body.toString().includes('rel="canonical" href="https://example.org/genre/2"'));
+
+  const media = { ...row, _id: "a".repeat(24), url: "/private/index.m3u8?token=secret",
+    source: "https://media.test", img: "/cover.jpg", desc: "描述</script>" };
+  const legacy = "b".repeat(24);
+  const missing = "c".repeat(24);
+  const removed = "d".repeat(24);
+  const records = new Map([[media._id, media], [removed, { ...media, _id: removed, disable: 1 }]]);
+  Jav.findById = id => chain(records.get(String(id)) || null);
+  let recommendations = 0;
+  const find = Jav.find;
+  Jav.find = query => {
+    if (!query._id && query.disable && !query.$or) recommendations++;
+    return find(query);
+  };
+  let samples = 0;
+  Jav.aggregate = async () => { samples++; return [row]; };
+  const OldUrlMap = require("../models/OldUrlMap");
+  OldUrlMap.findOne = ({ oldId }) => chain(oldId === legacy ? { newId: media._id } : null);
+  OldUrlMap.findOneAndUpdate = () => assert.fail("禁止随机写入映射");
+  const watch = id => "/javs/" + id + ".html";
+  for (const prefix of ["", "/zh-CN"]) {
+    const headers = prefix ? { "x-test-production": "1" } : {};
+    const page = await get(prefix + watch(media._id), headers);
+    const html = page.body.toString();
+    assert.equal(page.status, 200, html.slice(0, 500));
+    assert.ok(html.includes('/style/js/fluidplayer.min.js'));
+    assert.ok(html.includes('loading="lazy"'));
+    assert.ok(!html.includes('fetchpriority="high"'));
+    const ld = JSON.parse(html.split('<script type="application/ld+json">')[1].split("</script>")[0]);
+    assert.equal(ld.embedUrl, "https://example.org" + prefix + "/player" + watch(media._id));
+    assert.equal(ld.contentUrl, undefined);
+    assert.equal(ld.thumbnailUrl[0], "https://media.test/cover.jpg");
+    assert.equal(ld.description, (prefix ? "简" : "") + media.desc);
+    const player = await get(new URL(ld.embedUrl).pathname, headers);
+    assert.equal(player.status, 200);
+    for (const response of [page, player]) assert.match(response.h["cache-control"], /no-store/);
+    assert.equal(player.h["x-frame-options"], "SAMEORIGIN");
+    assert.match(player.h["x-robots-tag"], /noindex/);
+    for (const body of [html, player.body.toString()]) {
+      assert.doesNotMatch(body, /placeholder\/|token=secret|private\/index/);
+      assert.match(body, /id="video-in"[^>]+value="v2\./);
+      // 在模拟浏览器中执行页面实际内联的脚本，校验播放器收到完整带签名地址。
+      const input = { value: body.match(/id="video-in"[^>]+value="([^"]+)"/)[1],
+        removeAttribute() {}, getAttribute: key => key === "data-source" ? media.source : "" };
+      const script = body.split('id="video-in"')[1].split("<script>")[1].split("</script>")[0];
+      let playback;
+      require("node:vm").runInNewContext(script, {
+        atob, window: {},
+        document: { getElementById: () => input, createElement: () => new URL("https://example.org") },
+        DPlayer: function (opts) { playback = opts.video; this.on = () => {}; },
+      });
+      assert.equal(playback.url, media.source + media.url);
+      assert.equal(playback.type, "customHls");
+      assert.equal(input.value, "");
+      assert.equal(body.match(/<video\b/g)?.length, 1);
+    }
+  }
+  const mapped = await get(watch(legacy));
+  assert.equal(mapped.status, 200);
+  assert.ok(mapped.body.toString().includes('rel="canonical" href="https://example.org' + watch(media._id) + '"'));
+  for (const id of ["invalid", missing, removed]) {
+    const unavailable = await get(watch(id));
+    assert.equal(unavailable.status, 404);
+    assert.doesNotMatch(unavailable.body.toString(), noPlayer);
+    assert.equal((await get("/player" + watch(id))).status, 404);
+  }
+  assert.equal(samples, 0);
+  for (const route of ["/", "/cat/abc/", "/tag/abc/", "/genre", "/search/javs?search_query=abc"]) {
+    const json = await ajax(route + (route.includes("?") ? "&" : "?") + "ajax=1");
+    assert.equal(Object.hasOwn(json.docs[0], "url"), false);
+  }
+  const beforeMiss = recommendations;
+  const burst = await Promise.all(Array.from({ length: 12 }, () => get(watch(missing))));
+  assert.ok(burst.every(response => response.status === 404));
+  assert.equal(beforeMiss, 1);
+  assert.equal(recommendations, beforeMiss);
+  const checkCanary = require("../scripts/check-canary");
+  await checkCanary(server.address().port, "https://example.org", media._id);
+  await assert.rejects(checkCanary(server.address().port, "https://example.org", missing), /404/);
+  records.set(legacy, { ...media, _id: legacy, title: "已找回" });
+  await require("../utils/pageCache").changed(legacy);
+  assert.match((await get(watch(legacy))).body.toString(), /已找回/);
 });

@@ -168,8 +168,11 @@ test("真实路由上报、语言隔离、返回字段、局部模板、空榜�
     ["_id", "firstAt", "img", "lastAt", "site", "source", "title", "url", "views", "vipView"]);
   const fragment = await (await fetch(base + "/hot?index=1")).text();
   assert.ok(fragment.includes("/javs/" + id(1) + ".html"));
+  assert.ok(fragment.includes('fetchpriority="high"'));
+  assert.doesNotMatch(fragment, /data-src=|class="[^"]*lazyload/);
   assert.ok(!fragment.includes("<html>"));
   const html = await (await fetch(base + "/zh-CN/hot")).text();
+  assert.doesNotMatch(html, /\/style\/js\/(?:hls|DPlayer|fluidplayer|lazyload)\.min\.js/);
   assert.ok(html.includes('rel="canonical" href="' + base + '/zh-CN/hot"'));
 });
 

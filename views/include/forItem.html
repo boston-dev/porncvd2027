@@ -1,8 +1,19 @@
 
 <div class="row video-list mobile-row js-tpl-view">
     <%
+    const eagerCount = typeof video !== "undefined" && video ? 0 :
+        (typeof isMobile !== "undefined" && isMobile ? 2 : 4);
+    const unsafeSrc = /[\x00-\x1f]|^(?!https?:[/][/])[a-z][a-z0-9+.-]*:/i;
+    let priorityAssigned = false;
     for(var keys=0;keys<docs.length;keys++){
     var item = docs[keys];
+    const imgPath = String(item.img || "").trim();
+    const prefix = String(item.source || "").trim();
+    const absolute = /^(?:https?:)?[/][/]/i.test(imgPath);
+    const joiner = prefix && !prefix.endsWith("/") && !imgPath.startsWith("/") ? "/" : "";
+    const cover = !imgPath || absolute ? imgPath : prefix + joiner + imgPath;
+    const validCover = cover && !unsafeSrc.test(imgPath) && !unsafeSrc.test(cover);
+    const eager = keys < eagerCount;
     let href= item.href ? item.href : `/javs/${item._id}.html`
     %>
 
@@ -10,13 +21,13 @@
         <div class="mb-4">
             <div class="position-relative">
                 <a  href="<%=basePath+href%>">
-                     <!--   -->
-                    <img class="img-fluid rounded lazyload video-list-image"
-                         data-src="<%= item.source %><%=item.img%>"
-                         title="<%=item[`title${tplLang}`] || item[`title`]%>"
-                         src="https://puui.qpic.cn/vupload/0/common_pic_v.png/0"
-                         alt="<%=item[`title${tplLang}`] || item[`title`]%>"
-                         />
+                    <img class="img-fluid rounded video-list-image"
+                         width="640" height="360" decoding="async"
+                         loading="<%= eager ? 'eager' : 'lazy' %>"
+                         <% if (validCover && eager && !priorityAssigned) { priorityAssigned = true; %>fetchpriority="high"<% } %>
+                         <% if (validCover) { %>src="<%= cover %>"<% } %>
+                         title="<%=item[`title${tplLang}`] || item.title%>"
+                         alt="<%=item[`title${tplLang}`] || item.title%>" />
                 </a>
             </div>
             <div class="mt-1">
