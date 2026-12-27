@@ -44,6 +44,20 @@
             background-color: #67c23a;
             border-color: #67c23a;
         }
+        .fav-actions .feedback-group {
+            display: inline-flex;
+            align-items: center;
+            margin-left: auto;
+            padding: 10px 5px;
+            font-size: 14px;
+            line-height: 20px;
+            color: #efb66d;
+            white-space: nowrap;
+        }
+        .feedback-group svg { margin-right: 6px; }
+        .fav-actions .feedback-group:hover,
+        .fav-actions .feedback-group:focus { color: #ffd399; text-decoration: underline; }
+        #fav-feedback:empty { display: none; }
     </style>
 
     <div class="my-2 px-1 videotitle">
@@ -78,6 +92,16 @@
                 data-img="<%=video.img%>" data-source="<%=video.source%>">♡ 收藏</button>
             <button type="button" class="fav-open" aria-haspopup="dialog" hidden>我的收藏 <span data-fav-count></span></button>
             <span id="fav-feedback" role="status"></span>
+            <% if (typeof feedbackGroupUrl !== "undefined" && feedbackGroupUrl) { %>
+            <a class="feedback-group" href="<%= feedbackGroupUrl %>" target="_blank" rel="noopener noreferrer nofollow">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-5 3v-3a3 3 0 0 1-2-3V7a3 3 0 0 1 3-3Z"/>
+                    <path d="M8 9h8M8 13h5"/>
+                </svg>
+                <%= isCN ? "问题反馈群" : "問題回饋群" %>
+            </a>
+            <% } %>
         </div>
         <div >
             <!--<h5>APP已上线，推荐APP</h5>-->

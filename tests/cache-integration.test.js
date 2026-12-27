@@ -204,11 +204,26 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   OldUrlMap.findOne = ({ oldId }) => chain(oldId === legacy ? { newId: media._id } : null);
   OldUrlMap.findOneAndUpdate = () => assert.fail("禁止随机写入映射");
   const watch = id => "/javs/" + id + ".html";
+  const originalGroup = process.env.FEEDBACK_GROUP_URL;
+  t.after(() => {
+    if (originalGroup === undefined) delete process.env.FEEDBACK_GROUP_URL;
+    else process.env.FEEDBACK_GROUP_URL = originalGroup;
+  });
+  delete process.env.FEEDBACK_GROUP_URL;
+  const defaultPage = (await get(watch(media._id))).body.toString();
+  assert.ok(defaultPage.includes('href="https://t.me/+D7mRATKZnqtmMTA1"'));
+  for (const value of ["", "javascript:void(0)", "https://"]) {
+    process.env.FEEDBACK_GROUP_URL = value;
+    assert.ok(!(await get(watch(media._id))).body.toString().includes('<a class="feedback-group"'));
+  }
+  process.env.FEEDBACK_GROUP_URL = "https://group.example/join?a=1&b=2";
   for (const prefix of ["", "/zh-CN"]) {
     const headers = prefix ? { "x-test-production": "1" } : {};
     const page = await get(prefix + watch(media._id), headers);
     const html = page.body.toString();
     assert.equal(page.status, 200, html.slice(0, 500));
+    assert.ok(html.includes('<a class="feedback-group" href="https://group.example/join?a=1&amp;b=2" target="_blank" rel="noopener noreferrer nofollow"'));
+    assert.ok(html.includes(prefix ? "问题反馈群" : "問題回饋群"));
     assert.ok(html.includes('/style/js/fluidplayer.min.js'));
     assert.ok(html.includes('loading="lazy"'));
     assert.ok(!html.includes('fetchpriority="high"'));
@@ -218,6 +233,7 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
     assert.equal(ld.thumbnailUrl[0], "https://media.test/cover.jpg");
     assert.equal(ld.description, (prefix ? "简" : "") + media.desc);
     const player = await get(new URL(ld.embedUrl).pathname, headers);
+    assert.ok(!player.body.toString().includes("group.example"));
     assert.equal(player.status, 200);
     for (const response of [page, player]) assert.match(response.h["cache-control"], /no-store/);
     assert.equal(player.h["x-frame-options"], "SAMEORIGIN");
