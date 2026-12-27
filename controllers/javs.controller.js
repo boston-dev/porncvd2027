@@ -482,6 +482,35 @@ exports.detail = [
     return res.render("nice", { ...fentData, feedbackGroupUrl });
   }),
 ];
+// 只解码用于识别标签的副本，不能重写 CDN 签名、查询参数或正常的图片片段。
+function inspectImageText(text) {
+  for (let i = 0; i < 3; i++) {
+    const decoded = text
+      .replace(/%([\da-f]{2})|\\u([\da-f]{4})|\\x([\da-f]{2})/gi,
+        (_, pct, unicode, hex) => String.fromCharCode(parseInt(pct || unicode || hex, 16)))
+      .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+      .replace(/&#(?:x([\da-f]{1,6})|(\d{1,7}));/gi,
+        (raw, hex, dec) => {
+          const n = hex ? parseInt(hex, 16) : Number(dec);
+          return n <= 127 ? String.fromCharCode(n) : raw;
+        });
+    if (decoded === text) break;
+    text = decoded;
+  }
+  return text.replace(/[\x00-\x20\x7f]/g, "");
+}
+
+function crawlerImage(value) {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  const hash = value.indexOf("#");
+  const img = hash !== -1 && /<\\?\/?script\b/i.test(inspectImageText(value.slice(hash + 1)))
+    ? value.slice(0, hash) : value;
+  const probe = inspectImageText(img);
+  if (!probe || /[\x00-\x1f\x7f<>]/.test(img) || /<\\?\/?[a-z]/i.test(probe) ||
+      /^(?!https?:\/\/)[a-z][a-z\d+.-]*:/i.test(probe)) return undefined;
+  return img;
+}
+
 exports.resourcePost = asyncHandler(async (req, res) => {
   const obj = req.body || {};
 
@@ -490,7 +519,13 @@ exports.resourcePost = asyncHandler(async (req, res) => {
     return res.status(400).json({ ok: false, msg: "id 和 site 必填" });
   }
 
-  const $set = obj;
+  const $set = { ...obj };
+  if (Object.hasOwn($set, "img")) {
+    const img = crawlerImage($set.img);
+    // 无法恢复的封面不覆盖旧值，新记录使用模型默认值。
+    if (img === undefined) delete $set.img;
+    else $set.img = img;
+  }
 
   // upsert：有就更新，没有就创建
   const doc = await Jav.findOneAndUpdate(

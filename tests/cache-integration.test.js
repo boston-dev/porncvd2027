@@ -282,4 +282,38 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   records.set(legacy, { ...media, _id: legacy, title: "已找回" });
   await require("../utils/pageCache").changed(legacy);
   assert.match((await get(watch(legacy))).body.toString(), /已找回/);
+
+  // 检查真正传给 upsert 的字段，而不仅是接口返回的 JSON。
+  const source = "https://cdn.example";
+  const url = "/vod/index.m3u8?sig=A%2FB%3D#track";
+  const signed = "/cover.jpg.webp?sig=A%2FB%3D&size=640";
+  let saved;
+  Jav.findOneAndUpdate = (filter, update, options) => {
+    assert.equal(options.upsert, true);
+    saved = update.$set;
+    return chain({ ...row, ...saved });
+  };
+  for (const [img, expected] of [
+    ["/91rb10806601/index.jpg#</script><script src='https://example.org/x.js'></script><script>", "/91rb10806601/index.jpg"],
+    [String.raw`/91rb37459/index.jpg#\u003C/script\u003E\u003Cscript\u003E`, "/91rb37459/index.jpg"],
+    [signed + "#%3C%2FScRiPt%3E", signed],
+    [signed + "#%253cscript%253e", signed],
+    [signed + "#&lt;/script&gt;", signed],
+    [signed + "#&#60;script&#62;", signed],
+    [signed, signed],
+    ["https://img.example/a.svg#thumb", "https://img.example/a.svg#thumb"],
+    ["//img.example/中文.jpg", "//img.example/中文.jpg"],
+    ["/img.jpg#script-icon", "/img.jpg#script-icon"],
+    ["/bad<script>", undefined], ["javascript:void(0)", undefined],
+    [null, undefined], ["", undefined], [{ bad: true }, undefined], [undefined, undefined],
+  ]) {
+    const payload = { id: "a", site: "test", img, source, url };
+    const reply = await get("/users/resource", { "content-type": "application/json" }, JSON.stringify(payload));
+    assert.equal(reply.status, 200);
+    assert.equal(Object.hasOwn(saved, "img"), expected !== undefined);
+    assert.equal(saved.img, expected);
+    assert.equal(saved.source, source);
+    assert.equal(saved.url, url);
+    assert.equal(JSON.parse(reply.body).data.img, expected ?? row.img);
+  }
 });
