@@ -31,6 +31,22 @@ test("生产校验兼容不同换行符，拒绝缺失、截断和版本不匹�
 
 // 模拟没有 fetch、URL 构造器的浏览器，在源码和生产脚本上运行相同用例。
 for (const file of ["detail-player.js", "detail-player.min.js"]) {
+  test(file + " 备用 HLS 配置兼容缺少 Object.assign 的环境", () => {
+    let configure;
+    const el = { id: "video-player", pause() {}, removeAttribute() {}, load() {}, appendChild() {} };
+    const ctx = {
+      document: { getElementById: id => id === el.id ? el : null, createElement: () => ({}) },
+      fluidPlayer(id, options) { configure = options.modules.configureHls; return {}; },
+    };
+    vm.runInNewContext("Object.assign = undefined;\n" + read(file), ctx);
+    ctx.switchVideo("https://media.test/sample.m3u8");
+    const original = Object.freeze({ startLevel: 3, custom: true });
+    assert.deepEqual({ ...configure(original) }, {
+      custom: true, startLevel: -1, autoStartLoad: true, maxBufferLength: 30,
+    });
+    assert.equal(configure().startLevel, -1);
+  });
+
   test(file + " 直连、原生 HLS、MP4 和单次热门上报", () => {
     const id = "123456789012345678901234";
     for (const mode of ["hls", "mp4", "error"]) {

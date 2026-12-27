@@ -7,6 +7,7 @@
   "scripts": {
     "build": "node scripts/build-player.js",
     "build:check": "node scripts/build-player.js --check",
+    "check:es5": "node --expose-internals scripts/check-browser-es5.js",
     "start": "npm run build && cross-env NODE_ENV=production node app.js",
     "dev": "cross-env NODE_ENV=development nodemon app.js"
   },

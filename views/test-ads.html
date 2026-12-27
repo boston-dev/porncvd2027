@@ -169,7 +169,7 @@
                 o.forEach(
                   function (e) {
                     return (this.configTpl[e] = null);
-                  }.bind(this),
+                  }.bind(this)
                 ),
               this.configTpl))
                 Object.prototype.hasOwnProperty.call(this.configTpl, t) &&
@@ -213,7 +213,7 @@
               } catch (e) {
                 console.error(
                   "Error executing should fire callback function:",
-                  e,
+                  e
                 );
               }
               return o && 0 === popMagic.open_count;
@@ -262,7 +262,7 @@
               });
             var i = new CustomEvent(
               "creativeDisplayed-" + popMagic.config.idzone,
-              { detail: t },
+              { detail: t }
             );
             if ((document.dispatchEvent(i), popMagic.config.capping_enabled)) {
               var n = 1;
@@ -275,7 +275,7 @@
                 popMagic.setCookie(
                   popMagic.cookie_name,
                   n + ";" + r,
-                  popMagic.config.frequency_period,
+                  popMagic.config.frequency_period
                 );
             } else ++popMagic.open_count;
           },
@@ -329,7 +329,7 @@
                 e.open(
                   "GET",
                   o + "//" + popMagic.config.syndication_host + "/venor.php",
-                  !0,
+                  !0
                 );
                 try {
                   e.send();
@@ -375,7 +375,7 @@
                       "removeEventListener",
                       2,
                       function () {},
-                      t.listenerId,
+                      t.listenerId
                     ),
                     e()));
               });
@@ -674,7 +674,7 @@
                   versionNumber: 1,
                   isChrome: this.isChromeOrChromium(),
                   isMobile: !!e.match(
-                    /Android|BlackBerry|iPhone|iPad|iPod|Opera Mini|IEMobile|WebOS|Windows Phone/i,
+                    /Android|BlackBerry|iPhone|iPad|iPod|Opera Mini|IEMobile|WebOS|Windows Phone/i
                   ),
                 };
               for (var t in this.browserDefinitions) {
@@ -687,7 +687,7 @@
                     r.length < 3 &&
                     Array.prototype.push.apply(
                       r,
-                      1 === r.length ? [0, 0] : [0],
+                      1 === r.length ? [0, 0] : [0]
                     ),
                     (o.name = i[0]),
                     (o.version = r.join(".")),

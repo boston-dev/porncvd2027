@@ -242,11 +242,14 @@ function initFluidPlayer(url, options) {
 
     modules: {
       configureHls: function (hlsOptions) {
-        return Object.assign({}, hlsOptions, {
-          startLevel: -1,
-          autoStartLoad: true,
-          maxBufferLength: 30
+        var options = {}
+        Object.keys(hlsOptions || {}).forEach(function (key) {
+          options[key] = hlsOptions[key]
         })
+        options.startLevel = -1
+        options.autoStartLoad = true
+        options.maxBufferLength = 30
+        return options
       }
     }
   })

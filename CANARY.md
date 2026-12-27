@@ -4,6 +4,10 @@
 
 ## 发布前
 
+- 在本地或构建机安装开发依赖后依次执行 `npm run build`、`npm run build:check` 和 `npm run check:es5`。最后一项使用 Acorn 按 ES5 解析生产模板输出和本地脚本，本机使用 Node 26.15.0 内置的解析器。仅检查命令使用 `--expose-internals`，不要给服务进程添加此参数。
+- `FAIL` 表示生产模板引用的脚本不合格，命令会失败。`REVIEW` 表示另行检查的静态资源有兼容问题。目前包括 `public/hj.js`、`public/openplayer/` 下的三个 JS 和 `public/style/detail.html`。确认灰度流量、动态广告和代理规则不使用这些旧资源。未修改旧资源。
+- ES5 语法检查不覆盖动态下发的广告、远程统计脚本及浏览器运行时能力。保留真机测试，检查控制台是否有 Promise、MediaSource 等缺失错误，核对 Safari 原生 HLS 和 Android Chrome 的实际播放。
+
 - 保留可回切的稳定实例和原配置。候选实例单独目录、独立端口，使用生产构建。确认发布包包含 `views/player.html`、`views/include/player-init.html`、`scripts/check-canary.js` 和已校验的播放器压缩文件。
 - 在项目根目录运行 `node scripts/build-player.js --check` 和 `node --test tests/*.test.js`。如需重复百万级 Sitemap 检查，设置 `TEST_MILLION=1` 后运行 `node --test tests/sitemap.test.js`。
 - 先用原站域名和内部测试分流。生产模板有域名白名单，直接用 IP 或未授权域名浏览会跳走。反向代理保留正确的 Host，覆盖 X-Forwarded-Proto 为实际协议。
