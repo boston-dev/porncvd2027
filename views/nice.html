@@ -58,6 +58,33 @@
         .fav-actions .feedback-group:hover,
         .fav-actions .feedback-group:focus { color: #ffd399; text-decoration: underline; }
         #fav-feedback:empty { display: none; }
+        @media (max-width: 767px) {
+            .fav-actions {
+                display: grid;
+                grid-template-columns: auto auto 1fr;
+                gap: 6px;
+                margin: 10px 0;
+            }
+            .fav-actions #fav-toggle, .fav-actions .fav-open, .fav-actions .feedback-group {
+                min-width: 0;
+                min-height: 40px;
+                font-size: 13px;
+                line-height: 18px;
+                padding: 8px 8px;
+            }
+            .fav-actions .feedback-group {
+                grid-column: 3;
+                grid-row: 1;
+                padding: 8px 0;
+            }
+            .feedback-group svg { width: 19px; height: 19px; margin-right: 4px; }
+            #fav-feedback { grid-column: 1 / -1; grid-row: 2; font-size: 12px; }
+        }
+        @media (max-width: 359px) {
+            .fav-actions { gap: 4px; }
+            .fav-actions #fav-toggle, .fav-actions .fav-open { padding: 8px 5px; }
+            .fav-actions #fav-toggle, .fav-actions .fav-open, .fav-actions .feedback-group { font-size: 12px; }
+        }
     </style>
 
     <div class="my-2 px-1 videotitle">
