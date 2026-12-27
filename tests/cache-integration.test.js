@@ -223,7 +223,7 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
     const html = page.body.toString();
     assert.equal(page.status, 200, html.slice(0, 500));
     assert.ok(html.includes('<a class="feedback-group" href="https://group.example/join?a=1&amp;b=2" target="_blank" rel="noopener noreferrer nofollow"'));
-    assert.ok(html.includes(prefix ? "问题反馈群" : "問題回饋群"));
+    assert.ok(html.includes(prefix ? "官方讨论组" : "官方討論組"));
     assert.ok(html.includes('/style/js/fluidplayer.min.js'));
     assert.ok(html.includes('loading="lazy"'));
     assert.ok(!html.includes('fetchpriority="high"'));

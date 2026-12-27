@@ -556,7 +556,6 @@ exports.resourceFind = asyncHandler(async (req, res) => {
   }
   return res.json({ code: 200, data: doc });
 });
-
 exports.chatsHost = asyncHandler(async (req, res) => {
   const arr = req.body || {};
   if (!arr.length) {
