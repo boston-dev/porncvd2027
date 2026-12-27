@@ -81,3 +81,88 @@
   })();
 </script>
 <% } %>
+<script>
+(function () {
+    'use strict';
+
+    var head = document.head;
+    var Observer = window.MutationObserver ||
+                   window.WebKitMutationObserver;
+
+    if (!head || !Observer || !head.querySelectorAll ||
+        !head.isEqualNode || !head.contains) {
+        return;
+    }
+
+    // 仅保护这三个 SEO 标签
+    var selector = 'title,meta[name="description"],meta[name="keywords"]';
+    var nodes = head.querySelectorAll(selector);
+    var originals = [];
+    var i;
+
+    // 保存原始标签
+    for (i = 0; i < nodes.length; i++) {
+        originals.push({
+            node: nodes[i],
+            backup: nodes[i].cloneNode(true)
+        });
+    }
+
+    var observer = new Observer(function () {
+        observer.disconnect();
+
+        try {
+            var current = head.querySelectorAll(selector);
+            var i, j, item, replacement, exists;
+
+            // 删除额外插入的标签
+            for (i = current.length - 1; i >= 0; i--) {
+                exists = false;
+
+                for (j = 0; j < originals.length; j++) {
+                    if (current[i] === originals[j].node) {
+                        exists = true;
+                        break;
+                    }
+                }
+
+                if (!exists) {
+                    current[i].parentNode.removeChild(current[i]);
+                }
+            }
+
+            // 恢复被修改或删除的标签
+            for (i = 0; i < originals.length; i++) {
+                item = originals[i];
+
+                if (!head.contains(item.node)) {
+                    replacement = item.backup.cloneNode(true);
+                    head.appendChild(replacement);
+                    item.node = replacement;
+                } else if (!item.node.isEqualNode(item.backup)) {
+                    replacement = item.backup.cloneNode(true);
+                    item.node.parentNode.replaceChild(
+                        replacement,
+                        item.node
+                    );
+                    item.node = replacement;
+                }
+            }
+        } finally {
+            observe();
+        }
+    });
+
+    function observe() {
+        observer.observe(head, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ['name', 'content']
+        });
+    }
+
+    observe();
+})();
+</script>
