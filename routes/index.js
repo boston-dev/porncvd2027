@@ -7,6 +7,13 @@ const seo = require("../controllers/seo.controller");
 const path = require("path");
 const fs = require("fs");
 
+router.get("/api/feedback-group", (req, res) => {
+  res.set({"Cache-Control":"private, no-store","X-Robots-Tag":"noindex"});
+  const url = require("../utils/feedback-group")(req);
+  if (!url) return res.status(403).end();
+  return res.json({url});
+});
+
 const PLACEHOLDER_FILE = path.join(process.cwd(), "public", "placeholder.mp4");
 
 router.get("/placeholder/:id.mp4", (req, res) => {

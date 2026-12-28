@@ -1,4 +1,14 @@
 (function(){
+  var group=document.querySelector('.feedback-group[data-endpoint]');
+  if(group && window.fetch){
+    fetch(group.dataset.endpoint,{headers:{'X-Browser-Language':navigator.language||''},cache:'no-store',redirect:'error',credentials:'omit'})
+      .then(function(response){return response.ok?response.json():null;})
+      .then(function(data){
+        if(!data || new URL(data.url).protocol!=='https:') return;
+        group.href=data.url;
+        group.hidden=false;
+      }).catch(function(){ /* Keep the invite hidden if access cannot be checked. */ });
+  }
   var form=document.querySelector('.buy-form');
   if(!form || !window.fetch) return;
   var entry=document.getElementById('guest-entry');

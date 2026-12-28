@@ -471,14 +471,7 @@ exports.detail = [
     const fentData = { video, docs };
     if (ajax) return res.send(fentData);
 
-    const group = (process.env.FEEDBACK_GROUP_URL ?? "https://t.me/+D7mRATKZnqtmMTA1").trim();
-    let feedbackGroupUrl = "";
-    if (group) {
-      try {
-        const invite = new URL(group);
-        if (invite.protocol === "https:") feedbackGroupUrl = invite.href;
-      } catch { /* 无效配置只隐藏入口，不影响播放页。 */ }
-    }
+    const feedbackGroupUrl = require("../utils/feedback-group")() ? "/api/feedback-group" : "";
     res.set("Referrer-Policy","same-origin");
     return res.render("nice", { ...fentData, feedbackGroupUrl });
   }),

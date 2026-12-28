@@ -37,3 +37,9 @@ pm2 save
 ## v3 说明
 - 静态资源与 API 的 404/500 将直接返回文本状态，不渲染 boot 页面。
 - 只有页面路由的 404/500 才会统一渲染 boot 并随机 16 条。
+
+### 官方讨论组入口
+
+在 .env 设置 FEEDBACK_GROUP_ALLOW_CN=0（默认），浏览器首选语言为 zh-CN 或 zh-Hans 系列、或代理传入 CF-IPCountry: CN 时隐藏入口。设置为 1 后重启服务可解除这两项限制。页面语言不影响判断。FEEDBACK_GROUP_URL 设为空可关闭全部入口。
+
+代理应覆盖客户端传入的地区头，并为 /api/feedback-group 禁用缓存。首次上线清除旧播放页缓存。已有邀请链接的访问由 Telegram 管理。

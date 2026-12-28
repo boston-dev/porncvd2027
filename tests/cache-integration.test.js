@@ -204,25 +204,40 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   OldUrlMap.findOne = ({ oldId }) => chain(oldId === legacy ? { newId: media._id } : null);
   OldUrlMap.findOneAndUpdate = () => assert.fail("禁止随机写入映射");
   const watch = id => "/javs/" + id + ".html";
+  const originalAllow=process.env.FEEDBACK_GROUP_ALLOW_CN;
   const originalGroup = process.env.FEEDBACK_GROUP_URL;
   t.after(() => {
+    if(originalAllow===undefined) delete process.env.FEEDBACK_GROUP_ALLOW_CN;
+    else process.env.FEEDBACK_GROUP_ALLOW_CN=originalAllow;
     if (originalGroup === undefined) delete process.env.FEEDBACK_GROUP_URL;
     else process.env.FEEDBACK_GROUP_URL = originalGroup;
   });
   delete process.env.FEEDBACK_GROUP_URL;
   const defaultPage = (await get(watch(media._id))).body.toString();
-  assert.ok(defaultPage.includes('href="https://t.me/+D7mRATKZnqtmMTA1"'));
+  assert.ok(!defaultPage.includes('https://t.me/+'));
+  const endpoint="/api/feedback-group";
+  delete process.env.FEEDBACK_GROUP_ALLOW_CN;
+  assert.equal((await get(endpoint,{"X-Browser-Language":"zh-Hans-CN"})).status,403);
+  assert.equal((await get(endpoint,{"accept-language":"zh-CN,en;q=0.5"})).status,403);
+  assert.equal((await get(endpoint,{"cf-ipcountry":"CN"})).status,403);
+  assert.equal((await get(endpoint,{"accept-language":"zh-TW"})).status,200);
+  assert.ok((await get("/zh-CN"+watch(media._id))).body.toString().includes('class="feedback-group"'));
   for (const value of ["", "javascript:void(0)", "https://"]) {
     process.env.FEEDBACK_GROUP_URL = value;
     assert.ok(!(await get(watch(media._id))).body.toString().includes('<a class="feedback-group"'));
   }
   process.env.FEEDBACK_GROUP_URL = "https://group.example/join?a=1&b=2";
+  process.env.FEEDBACK_GROUP_ALLOW_CN = "1";
+  const enabled=await get(endpoint,{"cf-ipcountry":"CN"});
+  assert.equal(JSON.parse(enabled.body).url,process.env.FEEDBACK_GROUP_URL);
+  assert.match(enabled.h["cache-control"],/no-store/);
   for (const prefix of ["", "/zh-CN"]) {
     const headers = prefix ? { "x-test-production": "1" } : {};
     const page = await get(prefix + watch(media._id), headers);
     const html = page.body.toString();
     assert.equal(page.status, 200, html.slice(0, 500));
-    assert.ok(html.includes('<a class="feedback-group" href="https://group.example/join?a=1&amp;b=2" target="_blank" rel="noopener noreferrer nofollow"'));
+    assert.ok(html.includes('data-endpoint="'+endpoint+'"'));
+    assert.ok(!html.includes("group.example"));
     assert.ok(html.includes(prefix ? "官方讨论组" : "官方討論組"));
     assert.ok(html.includes('/style/js/fluidplayer.min.js'));
     assert.ok(html.includes('loading="lazy"'));
