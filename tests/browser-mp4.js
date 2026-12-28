@@ -144,10 +144,10 @@ test("browser MP4: clear and AES-128, desktop and mobile",{timeout:90000},async 
   assert.equal(checks,2);
   await wallet.close();
   checking=false;
-  const check=await browser.newPage();
+  const check=await browser.newPage({locale:"en-US"});
   previewOwned=true;
   await check.goto(origin+"/test");
-  await check.waitForFunction(()=>document.querySelector('[data-download-label]').textContent==='Download for free',null,{timeout:4000});
+  await check.getByText('Download for free',{exact:true}).waitFor({timeout:4000});
   previewOwned=false;
   await check.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await check.waitForFunction(()=>document.querySelector('[data-download-label]').textContent.includes('2.99 USDT'),null,{timeout:4000});

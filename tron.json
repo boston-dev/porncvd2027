@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "network": "TRC20",
+  "walletAddress": "TAbuKtH41aCJ5ZEYNnLzEcGHg2qnv84jny",
+  "tronGridApiKey": "11b719fd-2cbd-453b-a527-8ebbb5fc85bb",
+  "downloadPrice": "2.99",
+  "orderExpireMinutes": 20,
+  "checkIntervalSeconds": 15,
+  "loginRequired": false
+}
