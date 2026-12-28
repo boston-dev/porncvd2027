@@ -1,0 +1,9 @@
+{
+  "autoPush": true,
+  "TG_PUSH_INTERVAL": 60,
+  "TG_PUSH_LIMIT": 3,
+  "TG_CHAT_ID": "-1005735925886",
+  "botUrl": "https://t.me/GroupMasterPlus_bot",
+  "TG_BOT_TOKEN": "9076987656:AAGNEHp-4sS67aaU6dk2h-j8SebTyQVq2aw",
+  "TG_ADMIN_PASSWORD": "82anEjtLP-T2r2xYSHsJKA_p"
+}

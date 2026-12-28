@@ -5,6 +5,8 @@
   "description": "PornCVD stable production backend (Express + Mongoose)",
   "main": "app.js",
   "scripts": {
+    "tg:preview": "node scripts/telegram.js",
+    "tg:send": "node scripts/telegram.js --send",
     "build": "node scripts/build-player.js",
     "build:check": "node scripts/build-player.js --check",
     "check:es5": "node --expose-internals scripts/check-browser-es5.js",

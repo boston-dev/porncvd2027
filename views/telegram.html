@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>热门视频推送 · Telegram</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#172943;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1080px;margin:auto;padding:44px 20px}
+header,section,article{display:flex;align-items:center;gap:16px}header,section{justify-content:space-between;flex-wrap:wrap}small{color:#1375ac;font-weight:700;letter-spacing:2px}h1{margin:4px 0;font-size:28px}p{margin:4px 0;color:#576c85;font-size:14px}
+section{margin:24px 0 14px}input,button{border:1px solid #d5dfeb;border-radius:8px;background:white;padding:10px 14px;font:inherit;color:inherit}button{cursor:pointer;font-weight:600}button:hover{background:#e1f1ff;color:#006aa9}input{width:220px;max-width:100%}
+article{padding:16px;border-bottom:1px solid #e5ecf3}article:last-child{border:0}#list{background:white;border:1px solid #e1e9f1;border-radius:14px;overflow:hidden}figure{width:132px;aspect-ratio:16/9;margin:0;background:#e4edf6;border-radius:8px;overflow:hidden}img{width:100%;height:100%;object-fit:cover}article div{flex:1;min-width:0}a{color:inherit;text-decoration:none;font-weight:600;overflow-wrap:anywhere}a:hover{color:#117aba}b{font-variant-numeric:tabular-nums;color:#8192a6}section button{background:#087bb9;color:white;border:none}button:disabled{cursor:default;background:#edf4f4;color:#47786e}output{display:block;color:#905420;font-size:14px}
+@media(max-width:640px){main{padding:22px 12px}article{gap:10px;flex-wrap:wrap}figure{width:90px}article div{min-width:45%}input{width:100%}}
+</style>
+<main>
+<header><div><small>TELEGRAM</small><h1>热门视频推送</h1><p>按热门榜排序 · 7 天内不重复推送</p></div>
+<div><strong>自动推送配置 · <%= auto ? '开启' : '关闭' %></strong><p>生产环境每 <%= minutes %> 分钟最多 <%= limit %> 条</p></div></header>
+<section><button <%= items.length ? "" : "disabled" %>>一键推送（<%= items.length %> 条）</button>
+<input aria-label="发送口令" placeholder="发送口令（仅发送时需要）" type="password" autocomplete="off"></section>
+<output aria-live="polite"></output>
+<div id="list">
+<% items.forEach((item,i)=>{ %>
+<article data-id="<%= item.id %>">
+<b><%= String(i+1).padStart(2,'0') %></b>
+<figure><% if(item.photo){ %><img loading="lazy" referrerpolicy="no-referrer" src="<%= item.photo %>" alt="封面"><% } %></figure>
+<div><a href="<%= item.reply_markup.inline_keyboard[0][0].url %>" target="_blank" rel="noreferrer"><%= item.title %></a>
+<p><%= item.views ? '播放量 '+item.views : '热门推荐' %></p></div>
+</article>
+<% }) %>
+</div>
+<% if(!items.length){ %><p>暂无可推送的视频</p><% } %>
+</main>
+<script>
+const ids = [...document.querySelectorAll('article')].map(row => row.dataset.id);
+const button = document.querySelector('button');
+const key = document.querySelector('input');
+const feedback = document.querySelector('output');
+button.onclick = async () => {
+  if (!key.value) {
+    key.focus();
+    feedback.textContent = '请先输入发送口令';
+    return;
+  }
+  button.disabled = true;
+  feedback.textContent = '正在推送，请稍候…';
+  try {
+    const response = await fetch(location.href, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','X-TG-Action':'send'},
+      body: JSON.stringify({ids, password:key.value})
+    });
+    const result = await response.json();
+    feedback.textContent = result.message;
+    if (response.ok) button.textContent = '本批已推送';
+    else if (response.status === 403) button.disabled = false;
+    else feedback.textContent += '，请刷新后重试';
+  } catch {
+    feedback.textContent = '未能确认结果，请先核对群消息再刷新页面';
+  }
+};
+</script>
+</html>

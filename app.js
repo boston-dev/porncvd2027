@@ -66,6 +66,7 @@ app.use(requestLogger());
 /** Rate limit (global baseline) */
 
 app.use(generalLimiter);
+app.use(require("./routes/telegram")());
 /** Static (7d cache) */
 const hasKana = (s) => /[\u3040-\u30ff]/.test(s);
 app.use(express.static(path.join(__dirname, "public")));
@@ -210,6 +211,7 @@ async function start() {
   app.listen(port, host, () => {
     // 服务就绪后在后台补齐地图并调度增量更新。
     require("./utils/sitemap/scheduler").start();
+    if (process.env.NODE_ENV === "production") require("./utils/telegram").start();
     console.log(
       `[server] listening on http://${host}:${port} env=${process.env.NODE_ENV || "development"}`,
     );
