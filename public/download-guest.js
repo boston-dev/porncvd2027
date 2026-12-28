@@ -17,6 +17,11 @@
       row.textContent = new Date(entry.postedAt).toLocaleString(window.walletLocale.language);
       amount.textContent = (kind==='credit'?'+':'−') + money(entry.micros) + ' USDT';
       row.appendChild(amount);
+      if(entry.product==='delist'){
+        var item=document.createElement('small');
+        item.textContent=t('视频下架')+' · '+(entry.title || entry.item);
+        row.appendChild(item);
+      }
       if(kind==='debit' && entry.video){
         var again=document.createElement('a');
         again.href=location.pathname+'#download-'+entry.video;
@@ -49,7 +54,8 @@
     enabled=account.rechargeEnabled;
     if(firstLoad) deposit(false);
     if(videoId && !buying){
-      selectVideo(videoId,false);
+      if(delisting) reviewDelist(videoId);
+      else selectVideo(videoId,false);
     }
     el('gc-id').textContent=data.guest;
     el('gc-balance').textContent=money(data.balance);
@@ -293,10 +299,87 @@
 
   var intent='', localMedia;
   try { intent=sessionStorage.getItem('download-intent')||'';sessionStorage.removeItem('download-intent'); }catch(e){}
-  var target=location.hash.match(/^#(download|recharge)-([a-f0-9]{24})$/);
+  var target=location.hash.match(/^#(download|recharge|delist|report-recharge)-([a-f0-9]{24})$/);
+  var reportRecharge=target && target[1]==='report-recharge';
+  var delisting=target && (target[1]==='delist' || reportRecharge),reportIntent=null;
+  try{
+    var savedReport=sessionStorage.getItem('delist-intent');
+    sessionStorage.removeItem('delist-intent');
+    if(savedReport && delisting && !reportRecharge) reportIntent=JSON.parse(savedReport);
+  }catch(e){}
+  if(delisting) intent='';
   var videoId=target && target[2], confirmedRecharge=target && target[1]==='recharge';
   var buying=false, selection=0;
-  if(videoId) window.history.replaceState(null,'',location.pathname+'#download-'+videoId);
+  if(videoId && !delisting) window.history.replaceState(null,'',location.pathname+'#download-'+videoId);
+  async function reviewDelist(id){
+    var current=++selection,guest=data.guest;
+    var button=el('delist-start'),status=el('delist-status');
+    el('delist').hidden=false;
+    button.hidden=true;
+    status.textContent=t('正在查询…');
+    function action(text,fn){
+      button.querySelector('span').textContent=t(text);
+      button.onclick=fn;
+      button.hidden=false;
+    }
+    function failure(e){
+      status.textContent=e.message==='404'?t('视频已下架。'):t('请重新核对下架状态及消费记录。');
+      button.hidden=true;
+      if(e.message!=='404') action('重新核对',function(){reviewDelist(id);});
+    }
+    function result(r){
+      button.hidden=true;
+      status.textContent=r.pending?t('已扣款，正在下架，请稍后查询。'):t('视频已下架。');
+      if(r.pending) action('重新核对',function(){reviewDelist(id);});
+    }
+    try{
+      var proof=reportIntent && reportIntent.video===id?reportIntent:null;
+      reportIntent=null;
+      var quote=await request('delist-quote',{guest:guest,video:id,intent:proof?proof.intent:'',reason:proof?proof.reason:''});
+      if(current!==selection) return;
+      el('delist-title').textContent=quote.title||id;
+      if(quote.done || quote.pending) return result(quote);
+      if(quote.price!==30000000) throw Error('price');
+      el('gc-balance').textContent=money(quote.balance);
+      if(quote.balance<quote.price){
+        status.textContent=t('余额不足，下架此视频需要 30 USDT。');
+        if(reportRecharge){
+          reportRecharge=false;
+          window.history.replaceState(null,'',location.pathname+'#delist-'+id);
+          el('deposit').open=true;
+          el('deposit').scrollIntoView({block:'start'});
+        }
+        action('前往充值',async function(){
+          if(await window.siteDialog({wallet:true,title:'余额不足',message:'下架此视频需要 ',amount:'30 USDT',action:'前往充值'})){
+            el('deposit').open=true;
+            el('deposit').scrollIntoView({block:'start'});
+          }
+        });
+        return;
+      }
+      status.textContent=t('全站下架后，所有人将无法在本站播放或下载此视频。已保存的副本不会删除。');
+      async function submit(reason){
+        if(buying || current!==selection) return;
+        buying=true;
+        button.disabled=true;
+        try{
+          if(!reason) reason=await window.reportDialog();
+          if(!reason) return;
+          if(current!==selection || guest!==data.guest) return;
+          status.textContent=t('处理中…');
+          var approved=proof && quote.direct?proof:await request('delist-intent',{video:id,reason:reason,price:String(quote.price)});
+          if(!approved.intent || current!==selection || guest!==data.guest) throw Error('409');
+          var reply=await request('delist',{guest:guest,video:id,reason:reason,intent:approved.intent,price:String(quote.price),authorization:quote.authorization});
+          result(reply);
+          var fresh=await request('account').catch(function(){return null;});
+          if(fresh && fresh.guest===guest){render(fresh);history('debit');}
+        }catch(e){failure(e);}
+        finally{button.disabled=false;buying=false;}
+      }
+      action('举报删除',function(event){if(event.isTrusted) submit('');});
+      if(proof && quote.direct) await submit(proof.reason);
+    }catch(e){if(current===selection) failure(e);}
+  }
   async function insufficient(ask){
     el('purchase-status').textContent=t('余额不足，单片需要 2.99 USDT。请充值后再次点击下载。');
     el('purchase-start').querySelector('span').textContent=t('前往充值');
@@ -310,6 +393,8 @@
   }
   async function selectVideo(id,direct){
     if(buying) return;
+    delisting=false;
+    el('delist').hidden=true;
     var current=++selection;
     videoId=id;
     window.history.replaceState(null,'',location.pathname+'#download-'+id);

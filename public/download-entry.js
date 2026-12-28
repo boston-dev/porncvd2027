@@ -10,9 +10,36 @@
       }).catch(function(){ /* Keep the invite hidden if access cannot be checked. */ });
   }
   var form=document.querySelector('.buy-form');
-  if(!form || !window.fetch) return;
+  if(!window.fetch) return;
+  var report=document.getElementById('delist-entry'),reporting=false;
+  var itemId=report?report.hash.slice('#delist-'.length):form && form.elements.video.value;
+  if(!itemId) return;
+  if(report) report.addEventListener('click',async function(event){
+    event.preventDefault();
+    if(reporting || !event.isTrusted) return;
+    reporting=true;
+    var video=itemId;
+    try{
+      var reason=await window.reportDialog();
+      if(!reason) return;
+      report.setAttribute('aria-busy','true');
+      var response=await fetch('/api/download/delist-intent',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+        headers:{'Content-Type':'application/json','X-Download-Guest':'1'},body:JSON.stringify({video:video,reason:reason,price:'30000000'})});
+      if(!response.ok) throw Error(String(response.status));
+      var state=await response.json();
+      if(state.insufficient || state.loginRequired){
+        if(!await window.siteDialog({wallet:true,title:state.loginRequired?'尚未登录':'余额不足',message:'下架此视频需要 ',amount:'30 USDT',action:state.loginRequired?'客人中心':'前往充值'})) return;
+        location.assign(report.pathname+'#report-recharge-'+video);
+      }else if(state.intent){
+        sessionStorage.setItem('delist-intent',JSON.stringify({video:video,reason:reason,intent:state.intent}));
+        location.assign(report.href);
+      }
+    }catch(e){
+      await window.siteDialog({title:'举报删除',message:e.message==='404'?'视频已下架。':'请重新核对下架状态及消费记录。',notice:true,action:'我知道了'});
+    }finally{reporting=false;report.removeAttribute('aria-busy');}
+  });
   var entry=document.getElementById('guest-entry');
-  var label=form.querySelector('[data-download-label]');
+  var label=form && form.querySelector('[data-download-label]');
   var owned=false;
   function showPrice(isFree){
     owned=isFree;
@@ -30,7 +57,7 @@
       try{
         var response=await fetch('/api/download/entry',{
           method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
-          headers:{'Content-Type':'application/json','X-Download-Guest':'1'},body:JSON.stringify({video:form.elements.video.value})
+          headers:{'Content-Type':'application/json','X-Download-Guest':'1'},body:JSON.stringify({video:itemId})
         });
         if(!response.ok) return;
         var state=await response.json();
@@ -43,6 +70,7 @@
     window.addEventListener('pageshow',function(e){if(e.persisted) refreshEntry();});
     refreshEntry();
   }
+  if(!form) return;
   form.addEventListener('submit',async function(event){
     event.preventDefault();
     if(!event.isTrusted || !event.submitter || event.submitter!==form.querySelector('button') || (navigator.userActivation && !navigator.userActivation.isActive)) return;

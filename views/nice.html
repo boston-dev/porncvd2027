@@ -1,5 +1,7 @@
 <%- include include/boot-head.html%>
 <div class="container px-0">
+    <%- include include/playback-check.html%>
+    <div id="playback-content" hidden>
      <!-- <%- include include/hosttag.html%> -->
     <style>
         .js-vaid-box .el-input__inner {
@@ -115,14 +117,14 @@
             </nav>
         </div>
         <div class="fav-actions">
-            <form class="buy-form" method="post" action="<%= isCN ? '/zh-CN/customer' : '/customer' %>">
+            <!-- <form class="buy-form" method="post" action="<%= isCN ? '/zh-CN/customer' : '/customer' %>">
                 <input type="hidden" name="video" value="<%= video._id %>">
                 <input type="hidden" name="price" value="2990000">
                 <button type="submit" id="download-guest"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-download-label><%= isCN ? '下载' : '下載' %> · 2.99 USDT</span></button>
-            </form>
-            <link rel="stylesheet" href="/style/css/site-dialog.css?v=3">
-<script defer src="/wallet-i18n.js?v=5"></script><script defer src="/site-dialog.js?v=3"></script>
-<script defer src="/download-entry.js?v=8"></script>
+            </form> -->
+            <a id="delist-entry" href="<%= isCN ? '/zh-CN/customer' : '/customer' %>#delist-<%= video._id %>"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4c5-5 9 4 15 0v11c-6 4-10-5-15 0"/></svg><span><%= isCN ? '举报删除' : '檢舉刪除' %></span></a>
+            <link rel="stylesheet" href="/style/css/site-dialog.css?v=4">
+<script defer src="/player-wallet.min.js?v=1"></script>
             <% if (typeof feedbackGroupUrl !== "undefined" && feedbackGroupUrl) { %>
             <a class="feedback-group" hidden data-endpoint="<%= feedbackGroupUrl %>" target="_blank" rel="noopener noreferrer nofollow">
                 <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
@@ -186,6 +188,7 @@
 
     </div>
     
+    </div>
     <%- include include/player-init.html%>
 </div>
 

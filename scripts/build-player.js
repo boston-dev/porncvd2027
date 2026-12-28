@@ -53,6 +53,14 @@ if (require.main === module) {
     throw new Error("播放器产物已过期，请执行 npm run build");
   }
   verify();
+  // Keep the cached player shell parseable by ES5 clients. Vue is loaded only on demand.
+  const assets=path.resolve(dir,"../../public");
+  const entry=["wallet-i18n.js","site-dialog.js","download-entry.js"].map(name=>read(path.join(assets,name))).join("\n;");
+  const compiled=transformSync(entry,{isModule:false,minify:true,sourceMaps:false,
+    jsc:{parser:{syntax:"ecmascript"},target:"es5"}}).code.trimEnd();
+  const walletFile=path.join(assets,"player-wallet.min.js");
+  if(!process.argv.includes("--check")) fs.writeFileSync(walletFile,compiled+"\n");
+  else if(read(walletFile)!==compiled+"\n") throw Error("播放页交互脚本已过期，请执行 npm run build");
   console.log("播放器 ES5 产物校验完成", Buffer.byteLength(result), "字节");
 }
 

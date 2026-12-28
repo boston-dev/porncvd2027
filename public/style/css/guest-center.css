@@ -66,13 +66,24 @@
 #gc-history div{justify-content:space-between;text-align:left;padding:10px 0;border-bottom:1px solid var(--el-border-color-lighter)}
 #gc-history div:last-child{border:0}
 #gc-history b{color:var(--el-text-color-primary)}
-#gc-history a{width:100%}
+#gc-history a,#gc-history small{width:100%}
+#delist{padding:16px;border:1px solid var(--el-border-color-light);border-radius:var(--el-border-radius-base);background:var(--el-bg-color-overlay);margin-bottom:16px}
+#delist-start{width:100%;min-height:44px}
+#delist-entry{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;position:relative;isolation:isolate;padding:0 14px;box-sizing:border-box;color:#e1e3e8;font:500 14px/1.4 system-ui,sans-serif;text-decoration:none;border-radius:20px}
+#delist-entry::before{content:"";position:absolute;inset:5px 0;z-index:-1;border-radius:18px;background:#323337;box-shadow:inset 0 0 0 1px #45474d;transition:background .15s}
+#delist-entry svg{flex:none;color:#ff9292}
+#delist-entry:hover::before,#delist-entry:focus-visible::before{background:#482e32;box-shadow:inset 0 0 0 1px #985058}
+#delist-entry:focus-visible{outline:2px solid #409eff}
+#delist-entry[aria-busy=true]{cursor:wait;opacity:.65}
+div.fav-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#delist-status{line-height:1.6}
 #purchase-file{display:block;padding:12px 0;text-align:center}
 @media(max-width:767px){
 .fav-actions .buy-form{grid-column:1;grid-row:1}
 .buy-form #download-guest{width:100%;font-size:12px;white-space:normal;padding:6px 4px;gap:4px;min-height:44px}
 .buy-form svg{flex-shrink:0}
-.fav-actions .feedback-group{grid-column:1/-1;grid-row:2;padding:0}
+.fav-actions .feedback-group{grid-column:1/-1;grid-row:3;padding:0}
+#delist-entry{font-size:13px;padding:0 12px}
 #guest-entry{padding:10px;gap:7px}
 .gc-go{font-size:12px;max-width:35%}
 #guest-center{margin-top:18px;padding:0 14px}

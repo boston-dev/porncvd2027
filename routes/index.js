@@ -7,6 +7,8 @@ const seo = require("../controllers/seo.controller");
 const path = require("path");
 const fs = require("fs");
 
+router.post("/api/playback/:id", javs.playback);
+
 router.get("/api/feedback-group", (req, res) => {
   res.set({"Cache-Control":"private, no-store","X-Robots-Tag":"noindex"});
   const url = require("../utils/feedback-group")(req);

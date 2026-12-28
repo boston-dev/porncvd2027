@@ -1,5 +1,20 @@
 (function(){
 const rows=[
+["檢舉刪除","举报删除","通報して削除","Report and remove"],
+["刪除理由","删除理由","削除理由","Reason for removal"],
+["請填寫理由，請勿包含個人資訊。","请填写理由，请勿包含个人信息。","個人情報を含めずに理由を入力してください。","Enter a reason without personal information."],
+["刪除 · 30 USDT","删除 · 30 USDT","削除 · 30 USDT","Remove · 30 USDT"],
+["刪除影片 · 30 USDT","删除视频 · 30 USDT","動画を削除 · 30 USDT","Remove video · 30 USDT"],
+["影片下架","视频下架","動画の公開停止","Video removal"],
+["影片已下架。","视频已下架。","動画は公開停止されました。","Video removed from the site."],
+["已扣款，正在下架，請稍後查詢。","已扣款，正在下架，请稍后查询。","支払い済みです。公開停止処理中です。","Payment received. Removal is in progress. Check again shortly."],
+["請重新核對下架狀態及消費紀錄。","请重新核对下架状态及消费记录。","公開状態と利用履歴をご確認ください。","Check the removal status and your spending history."],
+["餘額不足，下架此影片需要 30 USDT。","余额不足，下架此视频需要 30 USDT。","残高不足です。公開停止には 30 USDT が必要です。","Insufficient balance. Removal costs 30 USDT."],
+["下架此影片需要","下架此视频需要","公開停止に必要な金額","Removal costs"],
+["全站下架後，所有人將無法在本站播放或下載此影片。已儲存的副本不會刪除。","全站下架后，所有人将无法在本站播放或下载此视频。已保存的副本不会删除。","公開停止後は全員がサイトで再生・ダウンロードできなくなります。保存済みのコピーは残ります。","Nobody will be able to play or download this video on the site. Saved copies will remain."],
+["確認全站下架？","确认全站下架？","サイト全体で公開を停止しますか？","Remove for everyone?"],
+["所有使用者都將無法存取此影片。確認扣除","所有用户都将无法访问此视频。确认扣除","全員が視聴できなくなります。支払額","Everyone will lose access on this site. You will pay"],
+["扣款並下架","扣款并下架","支払って公開停止","Pay and remove"],
 ["重新核對","重新核对","再確認","Review purchase"],
 ["購買資訊已過期，請重新核對。","购买信息已过期，请重新核对。","購入情報の期限が切れました。再度ご確認ください。","Purchase details expired. Please review them again."],
 ["儲存圖片並進入客人中心","保存图片并进入客人中心","画像を保存してマイページへ","Save image and open account"],
@@ -181,7 +196,7 @@ function update(){
     document.documentElement.lang=locale;
     document.title=t('客人中心');
   }
-  for(const root of document.querySelectorAll('#guest-center,#guest-entry,#download-guest,.site-prompt')) translate(root);
+  for(const root of document.querySelectorAll('#guest-center,#guest-entry,#download-guest,#delist-entry,.site-prompt')) translate(root);
   window.dispatchEvent(new Event('wallet-language'));
 }
 function choose(code){

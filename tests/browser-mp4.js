@@ -23,9 +23,24 @@ test("browser MP4: clear and AES-128, desktop and mobile",{timeout:90000},async 
   app.set("view engine","html");app.engine("html",require("ejs").renderFile);
   app.use(express.json());
   let previewOwned=false;
-  app.get("/test",(_,res)=>res.send('<form class="buy-form" method="post" action="/zh-CN/customer"><input name="video" value="'+id+'"><input name="price" value="2990000"><button id="download-guest"><span data-download-label>Download</span></button></form><a hidden id="guest-entry"></a><link rel="stylesheet" href="/style/css/site-dialog.css?v=2"><script defer src="/wallet-i18n.js?v=1"></script><script defer src="/site-dialog.js?v=2"></script><script defer src="/download-entry.js"></script>'));
+  let removals=0;
+  app.get("/admin-fixture",(_,res)=>res.render("delist-admin"));
+  let restored=false;
+  app.post("/admin-fixture",(req,res)=>{
+    if(req.body.action==="restore"){restored=true;return res.json({ok:true});}
+    res.json({rows:[{_id:"fixture",title:"Fixture",item:id,guest,micros:30000000,postedAt:new Date(),reportReason:"<b>reason</b>",restoredAt:restored?new Date():null}]});
+  });
+  app.get("/test",(_,res)=>res.send('<form class="buy-form" method="post" action="/zh-CN/customer"><input name="video" value="'+id+'"><input name="price" value="2990000"><button id="download-guest"><span data-download-label>Download</span></button></form><a hidden id="guest-entry"></a><a id="delist-entry" href="/zh-CN/customer#delist-'+id+'">Report and remove</a><link rel="stylesheet" href="/style/css/site-dialog.css?v=2"><script defer src="/player-wallet.min.js?v=1"></script>'));
   app.post("/api/download/:action",(req,res)=>{
     const action=req.params.action;
+    if(action==="delist-intent") return res.json({intent:"report-proof"});
+    if(action==="delist-quote") return res.json({direct:req.body.intent==="report-proof",title:"Fixture",price:30000000,balance:account.balance,authorization:"remove-ticket"});
+    if(action==="delist"){
+      assert.equal(req.body.authorization,"remove-ticket");
+      assert.equal(req.body.price,"30000000");
+      removals++;
+      return res.json({done:true,charged:true});
+    }
     if(action==="create"){
       signedIn=true;
       return res.json({guest,password:"temporary-fixture-password-12345"});
@@ -96,6 +111,49 @@ test("browser MP4: clear and AES-128, desktop and mobile",{timeout:90000},async 
   await login.click('#tab-debit');
   assert.equal(await login.getAttribute('#tab-debit','aria-selected'),'true');
   await login.close();
+  const remove=await browser.newPage({locale:"zh-CN",viewport:{width:320,height:640}});
+  remove.setDefaultTimeout(5000);
+  await remove.goto(origin+"/zh-CN/customer#delist-"+id);
+  await remove.click("#delist-start");
+  await remove.click(".sp-ok");
+  await remove.waitForSelector("#deposit[open]");
+  assert.equal(removals,0);
+  account.balance=30000000;
+  await remove.reload();
+  await remove.click("#delist-start");
+  await remove.click(".sp-cancel");
+  assert.equal(removals,0);
+  await remove.click("#delist-start");
+  assert.match(await remove.textContent(".sp-ok"),/30 USDT/);
+  assert.ok(await remove.isDisabled(".sp-ok"));
+  await remove.fill("#report-reason","测试理由");
+  await remove.click(".sp-ok");
+  await remove.getByText("视频已下架。",{exact:true}).waitFor();
+  assert.equal(removals,1);
+  assert.equal(buys,0);
+  await remove.route("**/test",async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,body:(await response.text()).replace(/<form.*?<\/form>/,"")});
+  });
+  await remove.goto(origin+"/test");
+  await remove.click("#delist-entry");
+  await remove.fill("#report-reason","测试理由");
+  await remove.click(".sp-ok");
+  await remove.getByText("视频已下架。",{exact:true}).waitFor();
+  assert.equal(removals,2);
+  await remove.goto(origin+"/admin-fixture");
+  await remove.locator("article").getByText("恢复上架",{exact:true}).waitFor();
+  assert.match(await remove.textContent("article"),/30.00 USDT/);
+  assert.match(await remove.textContent("article"),/<b>reason<\/b>/);
+  assert.ok(await remove.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await remove.locator("article").getByText("恢复上架",{exact:true}).click();
+  await remove.click(".sp-cancel");
+  assert.equal(restored,false);
+  await remove.setViewportSize({width:1200,height:800});
+  await remove.locator("article").getByText("恢复上架",{exact:true}).click();
+  await remove.click(".sp-ok");
+  await remove.getByText(/已恢复 ·/).waitFor();
+  await remove.close();
   account.balance=0;
   for (const [locale,expected,title] of [
     ['zh-HK','zh-TW','餘額不足'],['zh-Hans','zh-CN','余额不足'],

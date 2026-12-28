@@ -19,6 +19,9 @@ const pageCache = require("../utils/pageCache");
 const OpenCC = require("opencc-js");
 const toTwp = OpenCC.Converter({ from: "cn", to: "twp" });
 const Jav = require("../models/Jav");
+const GuestEntry = require("../models/GuestEntry");
+const {paidRecord}=require("../utils/delist");
+const hasRemoval = id => GuestEntry.exists(paidRecord(String(id).toLowerCase())).read("primary").maxTimeMS(4000);
 const Online = require("../models/Online");
 const OldUrlMap = require("../models/OldUrlMap");
 const tagNav = require("../nav.json")
@@ -362,6 +365,26 @@ exports.genre = asyncHandler(async (req, res) => {
     return result;
   });
 });
+// A cached document must never authorize playback. Read current availability on the primary.
+exports.playback = asyncHandler(async (req,res)=>{
+  res.set({"Cache-Control":"private, no-store, max-age=0","CDN-Cache-Control":"no-store","X-Robots-Tag":"noindex"});
+  if(req.get("X-Requested-With")!=="XMLHttpRequest" ||
+     (req.get("Sec-Fetch-Site") && req.get("Sec-Fetch-Site")!=="same-origin")) return res.sendStatus(403);
+  const {id}=req.params;
+  if(!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).end();
+  const check=req.get("X-Playback-Check");
+  if(check){
+    if(!/^[a-z0-9-]{8,64}$/.test(check)) return res.status(400).end();
+    res.set("X-Playback-Check",check);
+  }
+  const [video,removed]=await Promise.all([
+    Jav.findById(id).select("disable url source img site").read("primary").maxTimeMS(4000).lean(),
+    hasRemoval(id)
+  ]);
+  if(removed || !video || video.disable || typeof video.url!=="string" || !video.url.trim()) return res.status(410).end();
+  return res.json({url:maskPlaybackUrl(video.url),source:video.source||"",img:video.img||"",site:video.site||""});
+});
+
 exports.detail = [
   detailLimiter,
   asyncHandler(async (req, res) => {
@@ -369,6 +392,7 @@ exports.detail = [
     const { t, isCN, playerOnly } = res.locals;
     // 页面含按请求生成的播放数据，避免代理混用 HTML、AJAX 或已过期的签名。
     res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("CDN-Cache-Control", "no-store");
     if (req.query.ajax) res.setHeader("X-Robots-Tag", "noindex");
     if (!/^[a-f\d]{24}$/i.test(id)) return res.status(404).render("NotFound");
 
@@ -379,7 +403,8 @@ exports.detail = [
       const map = await OldUrlMap.findOne({ oldId: id }).select("newId").maxTimeMS(3000).lean();
       if (map) video = await Jav.findById(map.newId).select(slectConfig).maxTimeMS(12000).lean();
     }
-    if (!video || video.disable || typeof video.url !== "string" || !video.url.trim()) {
+    if (!video || video.disable || typeof video.url !== "string" || !video.url.trim() ||
+        (req.query.ajax && await hasRemoval(video._id))) {
       if (playerOnly) return res.status(404).end();
       // 旧地址可能集中回访，避免每个 404 都执行全表随机抽样。
       const docs = await pageCache.data("missing-recommendations", [], () =>
@@ -439,7 +464,7 @@ exports.detail = [
     video.title = title;
     video.desc = desc;
     const ajax = req.query.ajax && !playerOnly;
-    video.url = ajax ? encUrl(video.url || "") : maskPlaybackUrl(video.url);
+    video.url = ajax ? encUrl(video.url || "") : true;
     let img;
     if (video.img) {
       try {
@@ -508,12 +533,20 @@ function crawlerImage(value) {
 exports.resourcePost = asyncHandler(async (req, res) => {
   const obj = req.body || {};
 
-  // 基础校验：避免空写入/脏数据
-  if (!obj.id || !obj.site) {
+  const id=Number.isSafeInteger(obj.id)?String(obj.id):obj.id;
+  const site=Number.isSafeInteger(obj.site)?String(obj.site):obj.site;
+  const validKey=v=>typeof v==="string" && v.trim().length>0;
+  if (!validKey(id) || !validKey(site)) {
     return res.status(400).json({ ok: false, msg: "id 和 site 必填" });
   }
 
-  const $set = { ...obj };
+  // Imports cannot modify visibility, including when refreshing a paid takedown.
+  const $set = {id,site};
+  for(const field of ["title","title_en","desc","desc_en","keywords","keywords_en","img","tran",
+    "uri","url","relate","cat","date","vipView","tag","type","path","source","actor","hot"]){
+    if(Object.hasOwn(obj,field)) $set[field]=obj[field];
+  }
+  if(typeof $set.url!=="string" || !$set.url.trim()) delete $set.url;
   if (Object.hasOwn($set, "img")) {
     const img = crawlerImage($set.img);
     // 无法恢复的封面不覆盖旧值，新记录使用模型默认值。
@@ -523,7 +556,7 @@ exports.resourcePost = asyncHandler(async (req, res) => {
 
   // upsert：有就更新，没有就创建
   const doc = await Jav.findOneAndUpdate(
-    { id: obj.id, site: obj.site },
+    { id, site },
     { $set },
     {
       upsert: true,

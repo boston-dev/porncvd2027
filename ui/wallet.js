@@ -36,6 +36,7 @@ function confirm(options){
   document.body.append(host);
   return new Promise(resolve=>{
     let accepted=false;
+    const reason=ref('');
     const open=ref(true);
     const finish=()=>{
       render(null,host);
@@ -55,10 +56,17 @@ function confirm(options){
           header:({titleId,titleClass})=>h('div',{id:titleId,class:[titleClass,'sp-title-row']},[
             icon(options.wallet?Wallet:WarningFilled),h('span',{id:'sp-title'},t(options.title))
           ]),
-          default:()=>h('div',{id:'sp-text'},[t(options.message),options.amount?h('strong',options.amount):null]),
+          default:()=>h('div',{id:'sp-text'},[
+            options.report?h('label',{for:'report-reason',class:'sp-reason'},t('删除理由')):null,
+            options.report?h(ElInput,{id:'report-reason',type:'textarea',rows:3,maxlength:120,showWordLimit:true,
+              modelValue:reason.value,'onUpdate:modelValue':value=>reason.value=value,
+              placeholder:t('请填写理由，请勿包含个人信息。')}):null,
+            t(options.message),options.amount?h('strong',options.amount):null]),
           footer:()=>h('div',{class:'sp-actions'},[h(Language),h('div',{class:'sp-buttons'},[
             options.notice?null:h(ElButton,{class:'sp-cancel',onClick:()=>open.value=false},()=>t('取消')),
-            h(ElButton,{type:'primary',class:'sp-ok',onClick:()=>{accepted=true;open.value=false;}},()=>t(options.action))
+            h(ElButton,{type:options.report?'danger':'primary',class:'sp-ok',
+              disabled:!!options.report && !reason.value.trim(),
+              onClick:()=>{accepted=options.report?reason.value.trim():true;open.value=false;}},()=>t(options.action))
           ])])
         });
       }
@@ -167,3 +175,47 @@ function enhance(){
   i18n.translate(center);
 }
 window.walletUI={confirm,enhance,tab:activeTab};
+
+const admin=document.getElementById('removal-admin');
+if(admin){
+  admin.textContent='';
+  render(h(defineComponent({setup(){
+    const rows=ref([]),page=ref(1),more=ref(false),busy=ref(false),error=ref('');
+    async function post(body){
+      const res=await fetch(location.pathname,{method:'POST',cache:'no-store',redirect:'error',
+        headers:{'Content-Type':'application/json','X-Removal-Admin':'1'},body:JSON.stringify(body)});
+      if(!res.ok) throw Error('request');
+      return res.json();
+    }
+    async function load(n,row){
+      if(busy.value) return;
+      busy.value=true;
+      error.value='';
+      try{
+        if(row){
+          if(!await confirm({title:'确认恢复上架？',message:'恢复后所有人都能再次访问，原扣费记录保留，不自动退款。',action:'恢复上架'})) return;
+          await post({action:'restore',record:row._id});
+        }
+        const result=await post({action:'list',page:n});
+        rows.value=result.rows;more.value=result.more;page.value=n;
+      }catch{error.value='未能确认操作结果，请刷新核对。';}
+      finally{busy.value=false;}
+    }
+    const button=(label,click,disabled=false,type='default')=>h(ElButton,{type,disabled:busy.value||disabled,onClick:click},()=>label);
+    const date=s=>new Date(s).toLocaleString('zh-CN',{hour12:false});
+    onMounted(()=>load(1));
+    return ()=>[
+      h('header',[h('h1','付费下架管理'),button('刷新',()=>load(page.value))]),
+      error.value?h(ElAlert,{title:error.value,type:'error',closable:false}):null,
+      busy.value?h('p','处理中…'):!rows.value.length&&!error.value?h('p','暂无付费下架记录'):null,
+      ...rows.value.map(r=>h(ElCard,{key:r._id,shadow:'never'},()=>h('article',[
+        h('div',[h('h2',r.title||r.item),h('p','视频编号 '+r.item),h('p','客户编号 '+r.guest),
+          h('b','扣费 '+(r.micros/1e6).toFixed(2)+' USDT'),h('p','扣费时间 '+date(r.postedAt)),
+          h('p','删除理由 '+(r.reportReason||'未填写'))]),
+        r.restoredAt?h('span','已恢复 · '+date(r.restoredAt)):r.pendingDelist?h('span',r.restoring?'恢复中':'下架中'):
+          button('恢复上架',()=>load(page.value,r),false,'primary')
+      ]))),
+      h('footer',[button('上一页',()=>load(page.value-1),page.value===1),h('span','第 '+page.value+' 页'),button('下一页',()=>load(page.value+1),!more.value)])
+    ];
+  }})),admin);
+}

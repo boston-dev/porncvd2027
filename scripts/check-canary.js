@@ -56,7 +56,7 @@ async function checkCanary(port, origin, id) {
       const dp = html.indexOf(libraries[1]);
       assert.ok(hls >= 0 && dp > hls && dp < html.indexOf('id="video-in"'), "播放器依赖缺失或顺序异常");
       assert.ok(/no-store/.test(headers["cache-control"]), "播放页面缓存策略错误");
-      assert.ok(/id="video-in"[^>]*value="v2\./.test(html) && !html.includes("/placeholder/"), "播放数据异常");
+      assert.ok(html.includes("/api/playback/"+id) && html.includes('id="playback-content" hidden') && !html.includes('value="v2.') && !html.includes("/placeholder/"), "播放数据异常");
     }
   }
   await get("/javs/invalid.html", 404);

@@ -55,6 +55,8 @@ app.use(compression());
 app.use(express.json({ limit: "200kb" }));
 app.use(express.urlencoded({ extended: true, limit: "200kb" }));
 
+// Keep the private management URL out of application request logs.
+app.use(require("./routes/delist-admin")());
 /** Request tracing + logs */
 app.use(requestId());
 app.use(
@@ -207,6 +209,7 @@ process.on("SIGINT", () => shutdown("SIGINT"));
 /** Start server */
 async function start() {
   await connectMongoWithRetry();
+  require("./utils/delist")(require("./models/GuestEntry"),require("./models/Jav")).start();
   require("./utils/deposits").start();
   const port = Number(process.env.PORT || 4350);
   const host = "127.0.0.1"; //0.0.0.0 'localhost';

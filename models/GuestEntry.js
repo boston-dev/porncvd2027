@@ -6,11 +6,17 @@ const schema = new mongoose.Schema({
   eventId: {type:String, required:true, unique:true},
   kind: {type:String, enum:["credit","debit","pending","expired"], required:true},
   debitSlot:String, product:String, item:String, video:String, title:String,
+  restoredAt:Date, restoring:Boolean, workUntil:Date,
+  pendingDelist:{type:Boolean,index:true,sparse:true},
+  // Retain the unique billing cycle even after an administrator restores the video.
+  delistCycle:{type:String,unique:true,sparse:true},
+  reportReason:{type:String,maxlength:120,select:false},
   wallet:String, openedAt:Date, expiresAt:Date, txId:String,
   activeAccount:String, amountKey:String,
   micros: {type:Number, min:1, validate:Number.isSafeInteger, required:true},
   postedAt: {type:Date, default:Date.now}
 });
+schema.index({product:1,item:1,postedAt:-1});
 schema.index({account:1, postedAt:-1});
 schema.index({kind:1,expiresAt:1});
 for (const field of ["txId","activeAccount","amountKey","debitSlot"]) schema.index({[field]:1},{unique:true,sparse:true});

@@ -8,6 +8,7 @@ const ttl = 30 * 86400000;
 const deposits = require("../utils/deposits");
 const {PRICE,purchases}=require("../utils/purchases");
 const media=require("../utils/paid-media");
+const {paidRecord}=require("../utils/delist");
 const Jav=require("../models/Jav");
 
 function secret() {
@@ -44,6 +45,15 @@ module.exports = function guestRouter(key = secret(), ledger = require("../model
   const perUser = limiter(10,600000,{keyGenerator:req=>req.body.guest,skipSuccessfulRequests:true});
   const base = "/api/download/";
   const paid=purchases(ledger);
+  const delist=require("../utils/delist")(ledger,Jav);
+  const reasonOf=body=>{
+    const value=(body.reason||"").trim();
+    return value.length<=120 && !/[\x00-\x09\x0b\x0c\x0e-\x1f]/.test(value)?value:"";
+  };
+  async function removalScope(raw,account,id,video){
+    const last=await ledger.findOne({product:"delist",item:id,restoredAt:{$exists:true}}).sort({restoredAt:-1}).select("_id").lean();
+    return ["delist",raw,account,id,delist.price,video.title,video.source,video.url,last?String(last._id):""];
+  }
   router.get("/mp4-worker.mjs",(req,res,next)=>{
     res.set("Content-Security-Policy","default-src 'none'; script-src 'self'; connect-src "+media.origins.join(" "));
     next();
@@ -65,7 +75,7 @@ module.exports = function guestRouter(key = secret(), ledger = require("../model
     return !!parts && +parts[1]>Date.now() && equal(parts[2],sign(JSON.stringify([...scope,+parts[1]])));
   }
   router.use(base,(req,res,next)=>{
-    res.set({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex"});
+    res.set({"Cache-Control":"private, no-store","CDN-Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex"});
     const local=/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.get("host"));
     if(req.method!=="POST" || (!req.secure && !local) ||
       req.get("origin")!==req.protocol+"://"+req.get("host") ||
@@ -88,6 +98,20 @@ module.exports = function guestRouter(key = secret(), ledger = require("../model
       const owned=!!(enabled && user && await paid.owns(user.ledger,video));
       return res.json({visible,owned});
     } catch { return res.sendStatus(503); }
+  });
+  router.post(base+"delist-intent",limiter(20,60000),async(req,res)=>{
+    const id=req.body.video,reason=reasonOf(req.body);
+    if(!/^[a-f0-9]{24}$/.test(id||"") || !reason || req.body.price!==String(delist.price)) return res.sendStatus(400);
+    try{
+      const {active,raw}=auth(req);
+      const user=active && await User.findOne(active).select("ledger").lean();
+      if(!user) return res.json({loginRequired:true});
+      const video=await Jav.findById(id).select("title disable source url").lean();
+      if(!video || video.disable || !video.url || await ledger.exists(paidRecord(id))) return res.sendStatus(404);
+      if((await ledger.summary(user.ledger)).balance<delist.price) return res.json({insufficient:true});
+      const scope=await removalScope(raw,user.ledger,id,video);
+      return res.json({intent:ticket([...scope,"report",reason],90000)});
+    }catch{return res.sendStatus(503);}
   });
   router.post(base+"intent",limiter(20,60000),async(req,res)=>{
     if(typeof req.body.video!=="string" || !/^[a-f0-9]{24}$/.test(req.body.video)) return res.sendStatus(400);
@@ -148,6 +172,37 @@ module.exports = function guestRouter(key = secret(), ledger = require("../model
     const {guest,password,email,newPassword}=req.body;
     const deny=()=>res.sendStatus(401);
     try {
+      if(action==="delist" || action==="delist-quote"){
+        const id=req.body.video;
+        if(!active || active._id!==guest) return deny();
+        if(!/^[a-f0-9]{24}$/.test(id||"")) return res.sendStatus(400);
+        const user=await User.findOne(active).select("ledger").lean();
+        if(!user) return deny();
+        const account=user.ledger,price=delist.price;
+        const prior=await ledger.findOne(paidRecord(id)).lean();
+        if(prior){
+          if(prior.account!==account) return res.sendStatus(404);
+          return res.json({done:!prior.pendingDelist,pending:!!prior.pendingDelist,charged:false,title:prior.title});
+        }
+        const video=await Jav.findById(id).select("title disable source url").lean();
+        if(!video || video.disable || !video.url) return res.sendStatus(404);
+        const scope=await removalScope(raw,account,id,video);
+        const reason=reasonOf(req.body);
+        if(action==="delist-quote"){
+          const {balance}=await ledger.summary(account);
+          const direct=!!reason && valid(req.body.intent,[...scope,"report",reason]);
+          return res.json({price,balance,direct,title:video.title,authorization:balance>=price?ticket(scope,180000):""});
+        }
+        if(req.body.price!==String(price) || !valid(req.body.authorization,scope)) return res.sendStatus(409);
+        if(!reason) return res.sendStatus(400);
+        if(!valid(req.body.intent,[...scope,"report",reason])) return res.sendStatus(409);
+        if(!await User.exists(active)) return deny();
+        const record=await delist.buy(account,id,video.title,reason,scope.at(-1));
+        if(!record) return res.sendStatus(409);
+        try{if(!await delist.apply(id,record)) return res.status(202).json({charged:true,pending:true});}
+        catch{return res.status(202).json({charged:true,pending:true});}
+        return res.json({charged:true,done:true});
+      }
       if(action==="buy" || action==="quote"){
         const id=req.body.video;
         if(!active || active._id!==guest) return deny();
@@ -158,6 +213,7 @@ module.exports = function guestRouter(key = secret(), ledger = require("../model
         if(!video || video.disable || !video.url) return res.sendStatus(404);
         const account=user.ledger;
         const url=media.source(video);
+        if(await ledger.exists(paidRecord(id))) return res.sendStatus(404);
         if(!url) return res.sendStatus(422);
         const {owned,balance,price}=await paid.quote(account,id);
         const scope=["purchase",raw,account,id,price,video.source,video.url];

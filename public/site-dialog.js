@@ -9,7 +9,14 @@
       css.href='/vendor/element-wallet/wallet.css?v=1';
       var styles=new Promise(function(resolve,reject){css.onload=resolve;css.onerror=reject;});
       document.head.appendChild(css);
-      loading=Promise.all([styles,import('/vendor/element-wallet/wallet.js?v=1')]);
+      var components=new Promise(function(resolve,reject){
+        var script=document.createElement('script');
+        script.src='/vendor/element-wallet/wallet.js?v=3';
+        script.onload=function(){if(window.walletUI) resolve();else reject(Error('wallet'));};
+        script.onerror=reject;
+        document.head.appendChild(script);
+      });
+      loading=Promise.all([styles,components]).catch(function(error){loading=null;throw error;});
     }
     return loading;
   }
@@ -20,6 +27,9 @@
       await loadComponents();
       return await window.walletUI.confirm(options);
     }finally{pending=false;}
+  };
+  window.reportDialog=function(){
+    return window.siteDialog({report:true,title:'举报删除',message:'',action:'删除 · 30 USDT'});
   };
   window.askRecharge=function(cn,price){
     return window.siteDialog({wallet:true,title:'余额不足',message:'下载此视频需要 ',amount:price,action:'前往充值'});

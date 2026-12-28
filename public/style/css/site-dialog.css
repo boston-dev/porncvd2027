@@ -1,6 +1,10 @@
 .wallet-overlay,.gc-page{font:14px/1.5 var(--el-font-family);color:var(--el-text-color-primary);-webkit-font-smoothing:antialiased}
 .wallet-overlay .site-prompt{box-sizing:border-box;max-height:calc(100dvh - 32px)}
 .wallet-overlay .el-overlay{z-index:3000!important}
+.wallet-overlay .site-prompt{overflow-y:auto}
+.wallet-overlay .sp-reason{display:block;margin-bottom:8px;font-weight:600;color:var(--el-text-color-primary)}
+.wallet-overlay #sp-text .el-textarea{margin-bottom:12px}
+.wallet-overlay #report-reason{font-size:16px;line-height:1.5;padding-bottom:24px}
 .sp-title-row{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
 .sp-title-row .el-icon{color:var(--el-color-warning);font-size:22px}
 #sp-text{line-height:1.65;color:var(--el-text-color-regular)}

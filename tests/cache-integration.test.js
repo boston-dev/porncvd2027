@@ -22,6 +22,10 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   process.env.CACHE_ENABLED = "1";
   process.env.PAGE_DISK_CACHE_ENABLED = "1";
   const Jav = require("../models/Jav");
+  let pending="";
+  t.mock.method(require("../models/GuestEntry"),"exists",query=>({
+    read(){return this;},async maxTimeMS(){return pending===query.eventId;}
+  }));
   const row = { _id: "123456789012345678901234", title: "測試", url: "a", site: "test", tag: ["自拍"],
     source: "https://img.test", img: "/a.jpg.webp?x=1&y=2", date: 1000000000000, desc: "描述" };
   let calls = 0;
@@ -33,7 +37,7 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
     return { docs: [card], page, limit, totalPages: 300, totalDocs: 12000, hasNextPage: true };
   };
   function chain(value) {
-    return { maxTimeMS() { return this; }, sort() { return this; }, select(fields) {
+    return { read(){return this;}, maxTimeMS() { return this; }, sort() { return this; }, select(fields) {
         if (typeof fields === "string" && Array.isArray(value)) {
           const keys = new Set(["_id", ...fields.split(" ")]);
           value = value.map(v => Object.fromEntries(Object.entries(v).filter(([k]) => keys.has(k))));
@@ -205,6 +209,15 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   OldUrlMap.findOneAndUpdate = () => assert.fail("禁止随机写入映射");
   const watch = id => "/javs/" + id + ".html";
   const originalAllow=process.env.FEEDBACK_GROUP_ALLOW_CN;
+  const playbackRequest=id=>get("/api/playback/"+id,{"X-Requested-With":"XMLHttpRequest","X-Playback-Check":"fixture-1234"},"{}");
+  pending="delist:"+media._id;
+  assert.equal((await playbackRequest(media._id)).status,410);
+  assert.equal((await get(watch(media._id)+"?ajax=1")).status,404);
+  pending="";
+  assert.equal((await playbackRequest(media._id)).h["x-playback-check"],"fixture-1234");
+  assert.equal((await playbackRequest(removed)).status,410);
+  assert.equal((await playbackRequest(missing)).status,410);
+  assert.equal((await playbackRequest("bad")).status,400);
   const originalGroup = process.env.FEEDBACK_GROUP_URL;
   t.after(() => {
     if(originalAllow===undefined) delete process.env.FEEDBACK_GROUP_ALLOW_CN;
@@ -255,14 +268,19 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
     assert.match(player.h["x-robots-tag"], /noindex/);
     for (const body of [html, player.body.toString()]) {
       assert.doesNotMatch(body, /placeholder\/|token=secret|private\/index/);
-      assert.match(body, /id="video-in"[^>]+value="v2\./);
+      assert.match(body,/id="playback-content" hidden/);
+      assert.doesNotMatch(body,/value="v2\./);
+      const lookup=await playbackRequest(media._id);
+      assert.equal(lookup.status,200);
+      assert.match(lookup.h["cdn-cache-control"],/no-store/);
+      const payload=JSON.parse(lookup.body);
       // 在模拟浏览器中执行页面实际内联的脚本，校验播放器收到完整带签名地址。
-      const input = { value: body.match(/id="video-in"[^>]+value="([^"]+)"/)[1],
+      const input = { value: payload.url,
         removeAttribute() {}, getAttribute: key => key === "data-source" ? media.source : "" };
       const script = body.split('id="video-in"')[1].split("<script>")[1].split("</script>")[0];
       let playback;
       require("node:vm").runInNewContext(script, {
-        atob, window: {},
+        atob, window: {onPlaybackReady:fn=>fn()},
         document: { getElementById: () => input, createElement: () => new URL("https://example.org") },
         DPlayer: function (opts) { playback = opts.video; this.on = () => {}; },
       });
@@ -297,6 +315,16 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   records.set(legacy, { ...media, _id: legacy, title: "已找回" });
   await require("../utils/pageCache").changed(legacy);
   assert.match((await get(watch(legacy))).body.toString(), /已找回/);
+  assert.equal((await playbackRequest(legacy)).status,200);
+  records.set(legacy,{...media,_id:legacy,disable:1});
+  assert.equal((await playbackRequest(legacy)).status,410);
+  records.set(legacy,{...media,_id:legacy,disable:0});
+  assert.equal((await playbackRequest(legacy)).status,200);
+  records.set(legacy,{...media,_id:legacy,disable:1});
+  await require("../utils/pageCache").changed(legacy,true);
+  for(const prefix of ["","/zh-CN","/player"]){
+    assert.equal((await get(prefix+watch(legacy))).status,404);
+  }
 
   // 检查真正传给 upsert 的字段，而不仅是接口返回的 JSON。
   const source = "https://cdn.example";
@@ -331,4 +359,23 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
     assert.equal(saved.url, url);
     assert.equal(JSON.parse(reply.body).data.img, expected ?? row.img);
   }
+  Jav.findOneAndUpdate=(_,update)=>{
+    assert.equal(Object.hasOwn(update.$set,"url"),false);
+    assert.equal(Object.hasOwn(update.$set,"paidDelisted"),false);
+    assert.equal(Object.hasOwn(update.$set,"disable"),false);
+    return chain({...media,disable:1});
+  };
+
+  pending="delist:"+media._id;
+  const refresh=await get("/users/resource",{"content-type":"application/json"},
+    JSON.stringify({id:"a",site:"test",disable:0}));
+  assert.equal(JSON.parse(refresh.body).data.disable,1);
+  pending="";
+  t.mock.method(Jav,"updateOne",async()=>assert.fail("采集不能改变上下架状态"));
+  const normal=await get("/users/resource",{"content-type":"application/json"},
+    JSON.stringify({id:"a",site:"test",title:"更新标题"}));
+  assert.equal(normal.status,200);
+  assert.equal(JSON.parse(normal.body).data.disable,1);
+  assert.equal((await get("/users/resource",{"content-type":"application/json"},
+    JSON.stringify({id:"a",site:"test",disable:1,url:""}))).status,200);
 });
