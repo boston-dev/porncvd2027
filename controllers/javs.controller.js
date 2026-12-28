@@ -479,6 +479,7 @@ exports.detail = [
         if (invite.protocol === "https:") feedbackGroupUrl = invite.href;
       } catch { /* 无效配置只隐藏入口，不影响播放页。 */ }
     }
+    res.set("Referrer-Policy","same-origin");
     return res.render("nice", { ...fentData, feedbackGroupUrl });
   }),
 ];

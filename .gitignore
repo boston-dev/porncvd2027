@@ -5,3 +5,9 @@ upload/
 .page-cache
 
 
+
+/tron.json
+/.download-secret
+/telegram.config.json
+/.telegram/
+/.paid-media/

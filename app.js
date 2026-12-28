@@ -66,6 +66,7 @@ app.use(requestLogger());
 /** Rate limit (global baseline) */
 
 app.use(generalLimiter);
+app.use(require("./routes/download-guest")());
 app.use(require("./routes/telegram")());
 /** Static (7d cache) */
 const hasKana = (s) => /[\u3040-\u30ff]/.test(s);
@@ -206,6 +207,7 @@ process.on("SIGINT", () => shutdown("SIGINT"));
 /** Start server */
 async function start() {
   await connectMongoWithRetry();
+  require("./utils/deposits").start();
   const port = Number(process.env.PORT || 4350);
   const host = "127.0.0.1"; //0.0.0.0 'localhost';
   app.listen(port, host, () => {

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-TW" class="wallet-theme dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>客人中心</title>
+<link rel="stylesheet" href="/vendor/element-wallet/wallet.css?v=1">
+<link rel="stylesheet" href="/style/css/guest-center.css?v=9">
+<link rel="stylesheet" href="/style/css/site-dialog.css?v=3">
+<script defer src="/wallet-i18n.js?v=5"></script><script defer src="/site-dialog.js?v=3"></script>
+<script defer src="/vendor/element-wallet/wallet.js?v=1"></script>
+<script defer src="/download-guest.js?v=14"></script>
+</head>
+<body class="gc-page">
+<main id="guest-center" open>
+<div class="gc-head"><strong>客人中心</strong><a href="<%= isCN?'/zh-CN/':'/' %>">返回首页</a></div>
+<div id="gc-msg" role="status"></div>
+<section id="save" hidden>
+<h2>请保存客户编号和密码</h2>
+<p>初始密码只显示一次。请保存在密码管理器中，不要分享给他人。</p>
+客户编号<code id="number"></code>登录密码<code id="initial"></code>
+<button type="button" id="copy">复制编号和密码</button>
+<p class="warning">邮箱可选。未绑定邮箱时，如果忘记密码，账户和余额将无法找回。</p>
+<p>图片含明文密码，请妥善保管，不要分享。</p>
+<button class="primary" id="saved">保存图片并进入客人中心</button>
+</section>
+<section id="signin" hidden>
+<h2>登录已有账户</h2>
+<form data-action="login">
+<label>客户编号<input name="guest" autocomplete="username" maxlength="16" required></label>
+<label>登录密码<input name="password" autocomplete="current-password" type="password" required></label>
+<button class="primary">登录</button>
+</form>
+<details id="forgot"><summary>忘记密码？</summary>
+<p>输入客户编号和已绑定的邮箱即可重置密码。未绑定邮箱无法找回。</p>
+<form data-action="recover">
+<label>客户编号<input name="guest" autocomplete="username" maxlength="16" required></label>
+<label>已绑定邮箱<input name="email" type="email" autocomplete="email" required></label>
+<label>新密码<input type="password" autocomplete="new-password" name="newPassword" placeholder="至少 12 位" minlength="12" required></label>
+<button>重置密码并登录</button></form>
+</details>
+<p>首次使用？无需注册，系统将生成编号和密码。</p>
+<button id="create">创建新账户</button>
+</section>
+<section id="gc-data" hidden>
+<div class="gc-id">客户编号 <code id="gc-id"></code><button id="gc-copy">复制</button></div>
+<div class="gc-wallet">
+      <span>可用余额</span>
+      <div><strong id="gc-balance"></strong> USDT</div>
+      <div class="gc-stats"><span>累计充值 <b id="gc-credit"></b></span><span>累计消费 <b id="gc-debit"></b></span></div>
+    </div>
+    <section id="purchase" hidden aria-live="polite">
+      <strong id="purchase-title"></strong>
+      <p id="purchase-status"></p>
+      <button type="button" id="purchase-start" class="primary">下载 · 2.99 USDT</button>
+      <progress hidden id="purchase-progress" max="100"></progress>
+      <button type="button" id="purchase-stop" hidden>取消本地合成</button>
+      <a hidden id="purchase-file" download>保存 MP4 文件</a>
+      <button type="button" id="purchase-share" hidden>分享或存储到文件</button>
+      <p>视频由本机合成，下载期间请保持页面打开。购买后合成失败可免费重试。</p>
+    </section>
+    <details id="deposit">
+      <summary>充值 USDT · TRC20</summary>
+      <p id="dep-note" role="status"></p>
+      <div id="dep-new" hidden>
+        <label>充值金额（最低 10 USDT）<input id="dep-value" type="number" min="10" max="500" step="0.01" value="10" inputmode="decimal"></label>
+        <p class="warning">请先保存编号和密码。单片下载 2.99 USDT，已购影片可重复下载。</p>
+        <button id="dep-create" type="button" class="primary">生成充值订单</button>
+      </div>
+      <div id="dep-pay" hidden>
+        <p class="warning">仅限 TRON 主网 USDT (TRC20)。请一次转入下方精确金额，手续费另付。不要重复支付。</p>
+        <strong id="dep-amount"></strong> USDT <button id="dep-copy-amount">复制金额</button>
+        <canvas width="185" height="185" id="dep-qr" aria-label="仅包含收款地址的二维码"></canvas>
+        <code id="dep-wallet"></code><button id="dep-copy">复制地址</button>
+        <p>二维码仅包含地址，金额需另填。转错网络、金额或超时请保留交易哈希和订单号，联系管理员核查。</p>
+      </div>
+      <small id="dep-ref"></small>
+      <button type="button" id="dep-refresh" hidden>查询到账状态</button>
+      <div id="dep-feedback" role="status" aria-live="polite" hidden><span></span> <time></time></div>
+    </details>
+    <div class="gc-tabs"><button type="button" data-kind="credit">充值记录</button><button type="button" data-kind="debit">消费记录</button></div>
+    <div id="gc-history"></div>
+<h2>账户安全</h2>
+<p id="email-state"></p>
+<details id="bind"><summary>绑定邮箱（可选）</summary>
+<form data-action="bind"><input name="email" aria-label="邮箱" type="email" placeholder="邮箱地址" required><input name="password" aria-label="登录密码" autocomplete="current-password" type="password" placeholder="当前登录密码" required><button>确认绑定</button></form>
+<p class="warning">请核对拼写。知道编号和邮箱的人都可以重置密码，请勿公开这两项信息。</p>
+</details>
+<details><summary>修改密码</summary>
+<form data-action="change"><input type="password" autocomplete="current-password" name="password" aria-label="原密码" placeholder="原密码" required><input type="password" autocomplete="new-password" name="newPassword" aria-label="新密码" placeholder="新密码，至少 12 位" minlength="12" required><button>保存并退出其他设备</button></form>
+</details>
+<p>本设备登录有效期为 30 天。换设备请使用编号和密码登录。</p>
+<button id="logout">退出并切换账户</button>
+</section>
+</main></body></html>

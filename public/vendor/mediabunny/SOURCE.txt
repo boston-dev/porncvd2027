@@ -1,0 +1,4 @@
+Mediabunny 1.66.8
+The unmodified browser bundle is distributed under MPL-2.0, included in LICENSE.txt.
+Corresponding source (package/src) is available at https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz
+Original bundle path: package/dist/bundles/mediabunny.min.mjs

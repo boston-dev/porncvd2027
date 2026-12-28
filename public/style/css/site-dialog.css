@@ -1,0 +1,20 @@
+.wallet-overlay,.gc-page{font:14px/1.5 var(--el-font-family);color:var(--el-text-color-primary);-webkit-font-smoothing:antialiased}
+.wallet-overlay .site-prompt{box-sizing:border-box;max-height:calc(100dvh - 32px)}
+.wallet-overlay .el-overlay{z-index:3000!important}
+.sp-title-row{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.sp-title-row .el-icon{color:var(--el-color-warning);font-size:22px}
+#sp-text{line-height:1.65;color:var(--el-text-color-regular)}
+#sp-text strong{color:var(--el-color-primary);white-space:nowrap;font-weight:600}
+.sp-actions,.sp-buttons{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sp-buttons{margin-left:auto}
+.sp-buttons .el-button+.el-button{margin-left:0}
+.wallet-theme .wallet-language{width:128px;max-width:100%;text-align:left}
+.wallet-theme .el-button{max-width:100%}
+.wallet-theme .el-button>span{white-space:normal;line-height:1.3}
+@media(max-width:500px),(pointer:coarse){
+.wallet-theme .el-button,.wallet-theme .el-select__wrapper,.wallet-theme .el-input__wrapper{height:auto;min-height:44px}
+.wallet-theme .el-input__inner{font-size:16px}
+.sp-buttons{width:100%;flex-wrap:nowrap}
+.sp-buttons .el-button{min-width:0;flex:1}
+}
+@media(prefers-reduced-motion:reduce){.wallet-theme *{transition-duration:0s!important;animation-duration:0s!important}}

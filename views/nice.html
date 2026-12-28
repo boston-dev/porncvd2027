@@ -2,7 +2,7 @@
 <div class="container px-0">
      <!-- <%- include include/hosttag.html%> -->
     <style>
-        .el-input__inner {
+        .js-vaid-box .el-input__inner {
             -webkit-appearance: none;
             background-color: #fff;
             background-image: none;
@@ -19,7 +19,7 @@
             transition: border-color .2s cubic-bezier(.645,.045,.355,1);
             width: 100%;
         }
-        .el-button {
+        .js-vaid-box .el-button {
             display: inline-block;
             line-height: 1;
             white-space: nowrap;
@@ -61,7 +61,7 @@
         @media (max-width: 767px) {
             .fav-actions {
                 display: grid;
-                grid-template-columns: auto auto 1fr;
+                grid-template-columns: 1fr;
                 gap: 6px;
                 margin: 10px 0;
             }
@@ -73,7 +73,7 @@
                 padding: 8px 8px;
             }
             .fav-actions .feedback-group {
-                grid-column: 3;
+                grid-column: 1;
                 grid-row: 1;
                 padding: 8px 0;
             }
@@ -114,11 +114,14 @@
             </nav>
         </div>
         <div class="fav-actions">
-            <button type="button" id="fav-toggle" hidden aria-pressed="false"
-                data-id="<%=video._id%>" data-title="<%=video[`title${tplLang}`] || video.title%>"
-                data-img="<%=video.img%>" data-source="<%=video.source%>">♡ 收藏</button>
-            <button type="button" class="fav-open" aria-haspopup="dialog" hidden>我的收藏 <span data-fav-count></span></button>
-            <span id="fav-feedback" role="status"></span>
+            <form class="buy-form" method="post" action="<%= isCN ? '/zh-CN/customer' : '/customer' %>">
+                <input type="hidden" name="video" value="<%= video._id %>">
+                <input type="hidden" name="price" value="2990000">
+                <button type="submit" id="download-guest"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-download-label><%= isCN ? '下载' : '下載' %> · 2.99 USDT</span></button>
+            </form>
+            <link rel="stylesheet" href="/style/css/site-dialog.css?v=3">
+<script defer src="/wallet-i18n.js?v=5"></script><script defer src="/site-dialog.js?v=3"></script>
+<script defer src="/download-entry.js?v=7"></script>
             <% if (typeof feedbackGroupUrl !== "undefined" && feedbackGroupUrl) { %>
             <a class="feedback-group" href="<%= feedbackGroupUrl %>" target="_blank" rel="noopener noreferrer nofollow">
                 <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
@@ -129,6 +132,7 @@
             </a>
             <% } %>
         </div>
+        <%- include include/guest-center.html%>
         <div >
             <!--<h5>APP已上线，推荐APP</h5>-->
             <!--<div>-->
