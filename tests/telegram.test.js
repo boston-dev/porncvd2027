@@ -76,8 +76,17 @@ test("public list requires exact query and send requires password", async t => {
   const post=(password,suffix="?zmkm=1")=>fetch(url+suffix,{method:"POST",headers:{"Content-Type":"application/json","X-TG-Action":"send"},body:JSON.stringify({ids:[id],password})});
   assert.equal((await post("mock","")).status,404);
   assert.equal((await post("wrong")).status,403);
-  assert.equal((await post("mock")).status,200);
-  assert.equal(calls,1);
+  const first = await post("mock");
+  assert.equal(first.status,200);
+  const cookie = first.headers.get("set-cookie");
+  assert.match(cookie,/HttpOnly/);
+  const headers = {cookie:cookie.split(";")[0]};
+  assert.match(await (await fetch(url+"?zmkm=1",{headers})).text(),/data-saved="true"/);
+  const retry = () => fetch(url+"?zmkm=1",{method:"POST",headers:{...headers,"Content-Type":"application/json","X-TG-Action":"send"},body:JSON.stringify({ids:[id]})});
+  assert.equal((await retry()).status,200);
+  headers.cookie += "0";
+  assert.equal((await retry()).status,403);
+  assert.equal(calls,2);
 });
 
 test("one click sends only the previewed batch once", async t => {

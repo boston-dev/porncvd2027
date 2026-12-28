@@ -14,7 +14,7 @@ article{padding:16px;border-bottom:1px solid #e5ecf3}article:last-child{border:0
 <header><div><small>TELEGRAM</small><h1>热门视频推送</h1><p>按热门榜排序 · 7 天内不重复推送</p></div>
 <div><strong>自动推送配置 · <%= auto ? '开启' : '关闭' %></strong><p>生产环境每 <%= minutes %> 分钟最多 <%= limit %> 条</p></div></header>
 <section><button <%= items.length ? "" : "disabled" %>>一键推送（<%= items.length %> 条）</button>
-<input aria-label="发送口令" placeholder="发送口令（仅发送时需要）" type="password" autocomplete="off"></section>
+<input aria-label="发送口令" placeholder="<%= saved ? '已记住口令，可直接推送' : '发送口令（验证后记住 30 天）' %>" data-saved="<%= saved %>" type="password" autocomplete="off"></section>
 <output aria-live="polite"></output>
 <div id="list">
 <% items.forEach((item,i)=>{ %>
@@ -34,7 +34,7 @@ const button = document.querySelector('button');
 const key = document.querySelector('input');
 const feedback = document.querySelector('output');
 button.onclick = async () => {
-  if (!key.value) {
+  if (!key.value && key.dataset.saved !== 'true') {
     key.focus();
     feedback.textContent = '请先输入发送口令';
     return;
@@ -50,7 +50,12 @@ button.onclick = async () => {
     const result = await response.json();
     feedback.textContent = result.message;
     if (response.ok) button.textContent = '本批已推送';
-    else if (response.status === 403) button.disabled = false;
+    else if (response.status === 403) {
+      key.dataset.saved = 'false';
+      key.placeholder = '请重新输入发送口令';
+      key.focus();
+      button.disabled = false;
+    }
     else feedback.textContent += '，请刷新后重试';
   } catch {
     feedback.textContent = '未能确认结果，请先核对群消息再刷新页面';
