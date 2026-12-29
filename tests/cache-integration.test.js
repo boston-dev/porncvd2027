@@ -210,10 +210,30 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   const watch = id => "/javs/" + id + ".html";
   const originalAllow=process.env.FEEDBACK_GROUP_ALLOW_CN;
 
+  // Earlier cached HTML requires a per-request echo before it starts DPlayer.
+  const oldPage = (id, headers = {}) => get("/api/playback/" + id, {
+    "X-Requested-With":"XMLHttpRequest", "X-Playback-Check":"fixture-1234", ...headers
+  }, "{}");
+  const oldResponse = await oldPage(media._id);
+  assert.equal(oldResponse.status, 200);
+  assert.equal(oldResponse.h["x-playback-check"], "fixture-1234");
+  assert.match(oldResponse.h["cache-control"], /no-store/);
+  assert.match(oldResponse.h["cdn-cache-control"], /no-store/);
+  const oldData = JSON.parse(oldResponse.body);
+  assert.match(oldData.url, /^v2\./);
+  assert.equal(oldData.source, media.source);
+  assert.equal((await oldPage(media._id, {"Sec-Fetch-Site":"cross-site"})).status,403);
+  assert.equal((await oldPage("bad")).status,400);
+  for (const id of [removed,missing]) assert.equal((await oldPage(id)).status,410);
   pending="delist:"+media._id;
+  const blocked = await oldPage(media._id);
+  assert.equal(blocked.status,410);
+  assert.equal(blocked.h["x-playback-check"],"fixture-1234");
+  assert.equal(blocked.body.length,0);
   assert.equal((await get(watch(media._id)+"?ajax=1")).status,404);
   assert.equal((await get(watch(media._id))).status,404);
   pending="";
+  assert.equal((await oldPage(media._id)).status,200);
   const originalGroup = process.env.FEEDBACK_GROUP_URL;
   t.after(() => {
     if(originalAllow===undefined) delete process.env.FEEDBACK_GROUP_ALLOW_CN;

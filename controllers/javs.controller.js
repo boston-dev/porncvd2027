@@ -366,6 +366,30 @@ exports.genre = asyncHandler(async (req, res) => {
     return result;
   });
 });
+// Only cached f7716b4 / 27d239b documents need this handshake.
+exports.legacyPlayback = [
+  detailLimiter,
+  asyncHandler(async (req, res) => {
+    res.set({"Cache-Control":"private, no-store", "CDN-Cache-Control":"no-store", "X-Robots-Tag":"noindex"});
+    const site = req.get("Sec-Fetch-Site");
+    if (req.get("X-Requested-With") !== "XMLHttpRequest" || (site && site !== "same-origin")) {
+      return res.status(403).end();
+    }
+    const { id } = req.params;
+    const check = req.get("X-Playback-Check") || "";
+    if (!/^[a-f0-9]{24}$/i.test(id) || !/^[a-z0-9-]{8,64}$/.test(check)) return res.status(400).end();
+    res.set("X-Playback-Check", check);
+    const [video, removed] = await Promise.all([
+      Jav.findById(id).select("disable url source img site").read("primary").maxTimeMS(4000).lean(),
+      hasRemoval(id)
+    ]);
+    if (removed || !video || video.disable || typeof video.url !== "string" || !video.url.trim()) {
+      return res.status(410).end();
+    }
+    return res.json({url: maskPlaybackUrl(video.url), source: video.source || "", img: video.img || "", site: video.site || ""});
+  })
+];
+
 exports.detail = [
   detailLimiter,
   asyncHandler(async (req, res) => {
