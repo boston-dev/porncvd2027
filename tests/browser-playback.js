@@ -9,7 +9,7 @@ test("DPlayer VAST: same player, tracking, skip and fallback without availabilit
   const player=fs.readFileSync("views/include/detail-player.min.js","utf8");
   const root="https://fixture.invalid";
   const clip=fs.readFileSync("public/placeholder.mp4");
-  for(const mode of ["complete","skip","empty","blocked","media-error","off","timeout","hls","manual-ad","manual-main","desktop-click"]){
+  for(const mode of ["backup","both-empty","backup-timeout","complete","skip","empty","blocked","media-error","off","timeout","hls","manual-ad","manual-main","desktop-click"]){
     const mobile=mode==="skip" || mode==="manual-ad";
     const page=await browser.newPage({locale:"zh-CN",isMobile:mobile,hasTouch:mobile,viewport:{width:mobile?360:980,height:620}});
     page.setDefaultTimeout(6000);
@@ -18,7 +18,7 @@ test("DPlayer VAST: same player, tracking, skip and fallback without availabilit
     const main=mode==='hls'?'/main.m3u8':'/main.mp4';
     const mockHls='<script>window.Hls=function(){this.on=function(){};this.loadSource=function(url){window.hlsUrl=url};this.attachMedia=function(){}};Hls.isSupported=function(){return true};Hls.Events={ERROR:"error"}</script>';
     const html=mockHls+'<meta charset="utf-8"><script src="/style/js/DPlayer.min.js"></script><script defer src="/player-wallet.min.js"></script>'+
-      '<div id="dplayer" style="height:260px"></div><input type="hidden" id="video-in" data-vast="'+tag+'" value="'+maskPlaybackUrl(root+main)+'"><script>'+player+'</script>';
+      '<div id="dplayer" style="height:260px"></div><input type="hidden" id="video-in" data-vast-backup="'+(["backup","both-empty","backup-timeout","complete","off"].includes(mode)?root+"/backup":"")+'" data-vast="'+tag+'" value="'+maskPlaybackUrl(root+main)+'"><script>'+player+'</script>';
     const event=name=>'<Tracking event="'+name+'">'+root+'/'+name+'</Tracking>';
     const vast='<VAST version="3.0"><Ad><InLine><Impression>'+root+'/impression</Impression><Creatives><Creative><Linear skipoffset="00:00:00"><TrackingEvents>'+event("start")+event("complete")+event("skip")+'</TrackingEvents><MediaFiles><MediaFile type="video/mp4">'+root+'/ad.mp4</MediaFile></MediaFiles><VideoClicks><ClickThrough>https://fixture.invalid/details</ClickThrough></VideoClicks></Linear></Creative></Creatives></InLine></Ad></VAST>';
     await page.context().route("**/*",async route=>{
@@ -28,7 +28,9 @@ test("DPlayer VAST: same player, tracking, skip and fallback without availabilit
       seen.push(p);
       if(p==="/details") return route.fulfill({contentType:"text/html",body:"Local ad destination"});
       if(p==="/") return route.fulfill({contentType:"text/html",body:html});
-      if(p==="/vast" && mode==="timeout") return;
+      if(p==="/backup") return route.fulfill({contentType:"application/xml",body:mode==="both-empty"?"<VAST/>":vast});
+      if(p==="/vast" && ["backup","both-empty"].includes(mode)) return route.fulfill({status:204});
+      if(p==="/vast" && (mode==="timeout" || mode==="backup-timeout")) return;
       if(p==="/vast") return mode==="blocked"?route.abort():route.fulfill({contentType:"application/xml",body:mode==="empty"?"<VAST/>":vast});
       if(p==="/ad.mp4" && mode==="media-error") return route.fulfill({status:404});
       if(p.endsWith(".mp4")) return route.fulfill({contentType:"video/mp4",body:clip});
@@ -108,6 +110,12 @@ test("DPlayer VAST: same player, tracking, skip and fallback without availabilit
       assert.ok(seen.indexOf("/ad.mp4")<seen.indexOf("/main.mp4"));
       for(const name of ["impression","start",mode]) assert.equal(seen.filter(p=>p==="/"+name).length,1,seen.join(","));
       assert.equal(await page.locator(".dplayer .wallet-theme").count(),0);
+    }
+    const fallback=["backup","both-empty","backup-timeout"].includes(mode);
+    assert.equal(seen.filter(p=>p==="/backup").length,fallback?1:0);
+    if(fallback){
+      assert.ok(seen.indexOf("/vast")<seen.indexOf("/backup"));
+      assert.equal(seen.includes("/ad.mp4"),mode!=="both-empty");
     }
     if(mode==="off") assert.ok(!seen.includes("/vast"));
     await page.close();

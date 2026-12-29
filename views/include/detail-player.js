@@ -273,17 +273,21 @@
             var p=value.split(':');
             return Number(p[0])*3600+Number(p[1])*60+Number(p[2]);
         }
-        function preroll(tag){
+        function preroll(tag,backup,end){
             if(!/^https:\/\//i.test(tag) || !window.DOMParser || !window.XMLHttpRequest) return dplay();
-            var events=Object.create(null),done=false,active,deadline=Date.now()+4000;
+            var now=Date.now();
+            end=end || now+4000;
+            if(now>=end) return dplay();
+            var events=Object.create(null),done=false,active,deadline=backup?now+2000:end;
             function resolve(ad){
                 if(done) return;
                 done=true;
                 clearTimeout(timer);
                 if(active && active.readyState!==4) active.abort();
+                if(!ad && backup) return preroll(backup,'',end);
                 dplay(ad);
             }
-            var timer=setTimeout(function(){resolve();},4000);
+            var timer=setTimeout(function(){resolve();},deadline-now);
             function collect(root,selector,name){
                 var list=root.querySelectorAll(selector);
                 for(var i=0;i<list.length && i<64;i++){
@@ -345,5 +349,5 @@
             load(tag,0);
         }
         var data=document.getElementById('video-in');
-        if(data) preroll(data.getAttribute('data-vast')||'');
+        if(data) preroll(data.getAttribute('data-vast')||'',data.getAttribute('data-vast-backup')||'');
     }());

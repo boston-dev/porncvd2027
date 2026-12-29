@@ -472,6 +472,8 @@ exports.detail = [
     video.url = ajax ? encUrl(video.url || "") : maskPlaybackUrl(video.url);
     const tag=(process.env.PREROLL_VAST_URL ?? "https://kutajyxosicary.com/do2/4215fb4b69574dbca6161dad0540b366/vast").trim();
     res.locals.prerollTag=process.env.PREROLL_ENABLED==="0" || !/^https:\/\//i.test(tag) ? "" : tag;
+    const backup=(process.env.PREROLL_VAST_BACKUP_URL || "").trim();
+    res.locals.prerollBackup=res.locals.prerollTag && backup!==tag && /^https:\/\/[^\s]+$/i.test(backup) ? backup : "";
     let img;
     if (video.img) {
       try {
