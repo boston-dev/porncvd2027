@@ -209,15 +209,11 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   OldUrlMap.findOneAndUpdate = () => assert.fail("禁止随机写入映射");
   const watch = id => "/javs/" + id + ".html";
   const originalAllow=process.env.FEEDBACK_GROUP_ALLOW_CN;
-  const playbackRequest=id=>get("/api/playback/"+id,{"X-Requested-With":"XMLHttpRequest","X-Playback-Check":"fixture-1234"},"{}");
+
   pending="delist:"+media._id;
-  assert.equal((await playbackRequest(media._id)).status,410);
   assert.equal((await get(watch(media._id)+"?ajax=1")).status,404);
+  assert.equal((await get(watch(media._id))).status,404);
   pending="";
-  assert.equal((await playbackRequest(media._id)).h["x-playback-check"],"fixture-1234");
-  assert.equal((await playbackRequest(removed)).status,410);
-  assert.equal((await playbackRequest(missing)).status,410);
-  assert.equal((await playbackRequest("bad")).status,400);
   const originalGroup = process.env.FEEDBACK_GROUP_URL;
   t.after(() => {
     if(originalAllow===undefined) delete process.env.FEEDBACK_GROUP_ALLOW_CN;
@@ -252,7 +248,7 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
     assert.ok(html.includes('data-endpoint="'+endpoint+'"'));
     assert.ok(!html.includes("group.example"));
     assert.ok(html.includes(prefix ? "官方讨论组" : "官方討論組"));
-    assert.ok(html.includes('/style/js/fluidplayer.min.js'));
+    assert.ok(!html.includes('/style/js/fluidplayer.min.js'));
     assert.ok(html.includes('loading="lazy"'));
     assert.ok(!html.includes('fetchpriority="high"'));
     const ld = JSON.parse(html.split('<script type="application/ld+json">')[1].split("</script>")[0]);
@@ -268,19 +264,16 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
     assert.match(player.h["x-robots-tag"], /noindex/);
     for (const body of [html, player.body.toString()]) {
       assert.doesNotMatch(body, /placeholder\/|token=secret|private\/index/);
-      assert.match(body,/id="playback-content" hidden/);
-      assert.doesNotMatch(body,/value="v2\./);
-      const lookup=await playbackRequest(media._id);
-      assert.equal(lookup.status,200);
-      assert.match(lookup.h["cdn-cache-control"],/no-store/);
-      const payload=JSON.parse(lookup.body);
+      assert.ok(!body.includes("/api/playback/"));
+      assert.match(body,/id="video-in"[^>]+value="v2\./);
+      assert.match(body,/data-vast="https:\/\/kutajyxosicary/);
       // 在模拟浏览器中执行页面实际内联的脚本，校验播放器收到完整带签名地址。
-      const input = { value: payload.url,
+      const input = { value: body.match(/id="video-in"[^>]+value="([^"]+)"/)[1],
         removeAttribute() {}, getAttribute: key => key === "data-source" ? media.source : "" };
       const script = body.split('id="video-in"')[1].split("<script>")[1].split("</script>")[0];
       let playback;
       require("node:vm").runInNewContext(script, {
-        atob, window: {onPlaybackReady:fn=>fn()},
+        atob, window: {},
         document: { getElementById: () => input, createElement: () => new URL("https://example.org") },
         DPlayer: function (opts) { playback = opts.video; this.on = () => {}; },
       });
@@ -315,17 +308,15 @@ test("隔离 HTTP 回归：真实路由和模板，模拟所有数据库访问",
   records.set(legacy, { ...media, _id: legacy, title: "已找回" });
   await require("../utils/pageCache").changed(legacy);
   assert.match((await get(watch(legacy))).body.toString(), /已找回/);
-  assert.equal((await playbackRequest(legacy)).status,200);
-  records.set(legacy,{...media,_id:legacy,disable:1});
-  assert.equal((await playbackRequest(legacy)).status,410);
-  records.set(legacy,{...media,_id:legacy,disable:0});
-  assert.equal((await playbackRequest(legacy)).status,200);
   records.set(legacy,{...media,_id:legacy,disable:1});
   await require("../utils/pageCache").changed(legacy,true);
   for(const prefix of ["","/zh-CN","/player"]){
     assert.equal((await get(prefix+watch(legacy))).status,404);
   }
 
+  records.set(legacy,{...media,_id:legacy,disable:0});
+  await require("../utils/pageCache").changed(legacy,true);
+  assert.equal((await get(watch(legacy))).status,200);
   // 检查真正传给 upsert 的字段，而不仅是接口返回的 JSON。
   const source = "https://cdn.example";
   const url = "/vod/index.m3u8?sig=A%2FB%3D#track";

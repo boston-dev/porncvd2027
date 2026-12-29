@@ -20,7 +20,7 @@
             return decodeURIComponent(encoded);
         }
 
-        function dplay() {
+        function dplay(ad) {
             var input = document.getElementById('video-in');
             if (!input || !input.value) return;
             var url;
@@ -41,56 +41,191 @@
             var img = input.getAttribute('data-img') || '';
             if (img.indexOf('http') === -1) img = source + img;
             var isHls = input.getAttribute('data-type') === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(url);
-            var dp = new DPlayer({
-                container: document.getElementById('dplayer'),
-                autoplay: true,
-                theme: '#FDAF3A',
-                loop: true,
-                lang: 'zh-cn',
-                screenshot: true,
-                hotkey: true,
-                preload: 'auto',
-                volume: 0.7,
-                mutex: true,
-                video: {
-                    url: url,
-                    pic: img,
-                    thumbnails: img,
-                    // 关键：m3u8 走 hls.js
-                    type: isHls ? 'customHls' : 'auto',
-                    customType: isHls ? {
-                    customHls: function (video, player) {
-                        if (window.Hls && Hls.isSupported()) {
-                        // 清理旧实例（防止切换视频内存泄露）
-                        if (video._hls) {
-                            video._hls.destroy()
-                            video._hls = null
-                        }
-                        var hls = new Hls({
-                            // 需要的话再开，先保持默认最稳
-                            // lowLatencyMode: false,
-                        })
-                        video._hls = hls
-                        hls.loadSource(video.src)
-                        hls.attachMedia(video)
-
-                        hls.on(Hls.Events.ERROR, function (event, data) {
-                            console.log('HLS error:', data.type, data.details)
-                        })
-                        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                        // Safari 原生支持
-                        video.src = video.src
-                        } else {
-                        console.log('This browser does not support HLS.')
-                        }
-                    }
-                    } : undefined
+            var advertising = !!ad;
+            var original = {url:url,pic:img,type:isHls?'customHls':'auto'};
+            var options = {
+                url:ad?ad.url:url, pic:img, thumbnails:img,
+                type:ad?(ad.hls?'customHls':'auto'):original.type,
+                customType:{customHls:function(video){
+                    if(window.Hls && Hls.isSupported()){
+                        if(video._hls) video._hls.destroy();
+                        var hls=video._hls=new Hls();
+                        hls.on(Hls.Events.ERROR,function(event,data){
+                            if(advertising && data.fatal) finish('error');
+                        });
+                        hls.loadSource(video.src);
+                        hls.attachMedia(video);
+                    }else if(video.canPlayType('application/vnd.apple.mpegurl')){
+                        video.src=video.src;
+                    }else if(advertising) setTimeout(function(){finish('error');},0);
+                }}
+            };
+            var dp=new DPlayer({
+                container:document.getElementById('dplayer'),autoplay:false,
+                theme:'#FDAF3A',loop:!advertising,lang:'zh-cn',screenshot:true,
+                hotkey:true,preload:'auto',volume:0.7,mutex:true,video:options
+            });
+            var timer, started=false, playing=false, mounting=false, controls, landing, fired={};
+            // DPlayer handles the native play event, but swallows play() rejections.
+            // Policy denial must leave playback paused until the viewer presses play.
+            var generation=0;
+            function autoplay(){
+                var video=dp.video, current=++generation;
+                if(!video || !video.play) return;
+                if(current===1){
+                    video.muted=false;
+                    if(video.volume===0) video.volume=0.7;
+                    if(dp.switchVolumeIcon) dp.switchVolumeIcon();
                 }
-            })
-
+                video.playsInline=true;
+                video.setAttribute('playsinline','');
+                video.setAttribute('webkit-playsinline','');
+                var attemptedReady=false, stopped=false;
+                function cleanup(){
+                    stopped=true;
+                    video.removeEventListener('playing',cleanup);
+                    video.removeEventListener('pause',cleanup);
+                    video.removeEventListener('canplay',retryReady);
+                }
+                function retryReady(){
+                    if(current!==generation || stopped || attemptedReady || !video.paused) return;
+                    attemptedReady=true;
+                    attempt();
+                }
+                function denied(error){
+                    if(current!==generation || stopped) return cleanup();
+                    if(error && error.name==='NotAllowedError'){
+                        clearTimeout(timer);
+                        cleanup();
+                        return;
+                    }
+                    if(error && error.name==='AbortError' && !attemptedReady){
+                        if(video.readyState>=3) retryReady();
+                        else video.addEventListener('canplay',retryReady);
+                        return;
+                    }
+                    cleanup();
+                }
+                function attempt(){
+                    try{
+                        var promise=video.play();
+                        if(promise && promise.catch) promise.catch(denied);
+                    }catch(err){denied(err);}
+                }
+                video.addEventListener('playing',cleanup);
+                video.addEventListener('pause',cleanup);
+                attempt();
+            }
+            function showLanding(){
+                if(landing || !ad.click) return;
+                var wrap=dp.container.querySelector('.dplayer-video-wrap');
+                if(!wrap) return;
+                var anchor=document.createElement('a');
+                anchor.href=expand(ad.click);
+                if(anchor.protocol!=='https:' || !anchor.hostname || anchor.username || anchor.password) return;
+                anchor.target='_blank';
+                anchor.rel='noopener noreferrer sponsored';
+                anchor.className='ad-landing';
+                anchor.setAttribute('aria-label',window.walletLocale?window.walletLocale.t('了解详情'):'Ad');
+                // Keep DPlayer's lower control bar and its touch area independent.
+                anchor.style.cssText='position:absolute;left:0;right:0;top:0;bottom:54px;cursor:pointer;outline-offset:-3px';
+                anchor.addEventListener('click',function(event){
+                    event.stopPropagation();
+                    if(!event.isTrusted || !advertising || !playing || dp.video.paused || dp.video.ended){
+                        event.preventDefault();
+                        return;
+                    }
+                    track('click');
+                });
+                wrap.appendChild(anchor);
+                landing=anchor;
+            }
+            function hideControls(){
+                if(landing && landing.parentNode) landing.parentNode.removeChild(landing);
+                landing=null;
+                playing=false;
+                if(controls) controls.close();
+                controls=null;
+            }
+            function toolbar(){
+                if(!advertising || !playing || dp.video.paused || dp.video.ended ||
+                   controls || mounting || !window.adControls) return;
+                mounting=true;
+                window.adControls(dp.container,function(){finish('skip');})
+                    .then(function(ui){
+                        mounting=false;
+                        if(!advertising || !playing || dp.video.paused || dp.video.ended){
+                            ui.close();
+                            return;
+                        }
+                        controls=ui;
+                        var duration=dp.video.duration,pos=dp.video.currentTime;
+                        if(isFinite(duration) && duration>0){
+                            controls.update(Math.ceil(duration-pos),pos>=(ad.percent?duration*ad.offset/100:ad.offset));
+                        }
+                    }).catch(function(){mounting=false;});
+            }
+            function track(name){
+                if(fired[name]) return;
+                fired[name]=true;
+                (ad.events[name]||[]).forEach(function(link){
+                    var pixel=new Image();
+                    pixel.referrerPolicy='no-referrer';
+                    pixel.src=expand(link.replace(/\[ERRORCODE\]/gi,'405'));
+                });
+            }
+            function finish(event){
+                if(!advertising) return;
+                advertising=false;
+                clearTimeout(timer);
+                if(event!=='complete' || started) track(event);
+                hideControls();
+                if(dp.video._hls){dp.video._hls.destroy();dp.video._hls=null;}
+                if(dp.setting){
+                    dp.setting.loop=true;
+                    if(dp.template.loopToggle) dp.template.loopToggle.checked=true;
+                }
+                dp.switchVideo(original);
+                autoplay();
+            }
+            function watchdog(){
+                clearTimeout(timer);
+                timer=setTimeout(function(){finish('error');},8000);
+            }
+            if(advertising){
+                watchdog();
+                dp.on('canplay',function(){if(advertising) clearTimeout(timer);});
+                dp.on('waiting',function(){if(advertising){hideControls();watchdog();}});
+                dp.on('pause',function(){if(advertising){clearTimeout(timer);hideControls();}});
+                dp.on('playing',function(){
+                    if(!advertising || dp.video.paused || dp.video.ended) return;
+                    playing=true;
+                    showLanding();
+                    clearTimeout(timer);
+                    if(!started){
+                        started=true;
+                        track('impression');track('start');
+                    }
+                    toolbar();
+                });
+                dp.on('ended',function(){finish('complete');});
+                dp.on('error',function(){if(advertising){hideControls();setTimeout(function(){finish('error');},0);}});
+                if(document.readyState!=='complete') document.addEventListener('DOMContentLoaded',toolbar);
+            }
             var playStart = 0;
             var reported = false;
+            autoplay();
             dp.on('timeupdate', function () {
+                if(advertising){
+                    var pos=dp.video.currentTime, duration=dp.video.duration;
+                    if(!started || !isFinite(duration) || duration<=0) return;
+                    var skip=ad.percent?duration*ad.offset/100:ad.offset;
+                    if(controls) controls.update(Math.ceil(duration-pos),pos>=skip);
+                    if(pos>=duration/4) track('firstQuartile');
+                    if(pos>=duration/2) track('midpoint');
+                    if(pos>=duration*0.75) track('thirdQuartile');
+                    return;
+                }
                 if (reported) return;
                 var now = Date.now();
                 if (!playStart) playStart = now;
@@ -122,167 +257,93 @@
         }
 
 
-        dplay()
+        // VAST Linear only. Never execute scripts or HTML supplied by the ad exchange.
+        function expand(url){
+            return url.replace(/\[(CACHEBUSTING|CACHEBUSTER|RANDOM)\]|%%CACHEBUSTER%%/gi,function(){
+                return String(Math.floor(10000000+Math.random()*90000000));
+            }).replace(/\[TIMESTAMP\]/gi,encodeURIComponent(new Date().toISOString()));
+        }
+        function link(node){
+            var url=(node && node.textContent || '').trim().replace(/^\/\//,'https://');
+            return /^https:\/\/[^\s]+$/i.test(url)?url:'';
+        }
+        function offset(value){
+            if(/^\d+(\.\d+)?%$/.test(value)) return parseFloat(value);
+            if(!/^\d+:\d\d:\d\d(\.\d+)?$/.test(value)) return Infinity;
+            var p=value.split(':');
+            return Number(p[0])*3600+Number(p[1])*60+Number(p[2]);
+        }
+        function preroll(tag){
+            if(!/^https:\/\//i.test(tag) || !window.DOMParser || !window.XMLHttpRequest) return dplay();
+            var events=Object.create(null),done=false,active,deadline=Date.now()+4000;
+            function resolve(ad){
+                if(done) return;
+                done=true;
+                clearTimeout(timer);
+                if(active && active.readyState!==4) active.abort();
+                dplay(ad);
+            }
+            var timer=setTimeout(function(){resolve();},4000);
+            function collect(root,selector,name){
+                var list=root.querySelectorAll(selector);
+                for(var i=0;i<list.length && i<64;i++){
+                    var key=name||list[i].getAttribute('event'),url=link(list[i]);
+                    if(!url || !key) continue;
+                    var urls=events[key]||(events[key]=[]);
+                    if(urls.indexOf(url)<0) urls.push(url);
+                }
+            }
+            function parse(text,depth){
+                if(!text || text.length>524288 || /<!DOCTYPE/i.test(text)) return resolve();
+                var xml=new DOMParser().parseFromString(text,'application/xml');
+                if(xml.getElementsByTagName('parsererror').length) return resolve();
+                var root=xml.querySelector('Ad > InLine, Ad > Wrapper');
+                if(!root) return resolve();
+                collect(root,'Impression','impression');
+                collect(root,'Error','error');
+                collect(root,'Linear Tracking','');
+                collect(root,'Linear ClickTracking','click');
+                if(root.localName==='Wrapper'){
+                    var next=link(root.querySelector('VASTAdTagURI'));
+                    if(next && depth<3) return load(next,depth+1);
+                    return resolve();
+                }
+                var linear=root.querySelector('Linear');
+                if(!linear) return resolve();
+                var files=linear.querySelectorAll('MediaFile'),chosen,rank=-1;
+                for(var i=0;i<files.length;i++){
+                    var file=files[i],url=link(file),type=(file.getAttribute('type')||'').toLowerCase();
+                    if(!url || file.getAttribute('apiFramework')) continue;
+                    var hls=/^(application\/(x-mpegurl|vnd.apple.mpegurl)|audio\/mpegurl)$/.test(type);
+                    if(type!=='video/mp4' && !hls) continue;
+                    var priority=(hls?0:10000)-Math.abs((Number(file.getAttribute('width'))||640)-720);
+                    if(priority>rank || !chosen){chosen={url:expand(url),hls:hls};rank=priority;}
+                }
+                if(!chosen) return resolve();
+                var skip=linear.getAttribute('skipoffset')||'';
+                chosen.offset=offset(skip);
+                chosen.percent=/%$/.test(skip);
+                chosen.events=events;
+                chosen.click=link(linear.querySelector('ClickThrough'));
+                resolve(chosen);
+            }
+            function load(url,depth){
+                if(done || Date.now()>=deadline) return resolve();
+                try{
+                    var xhr=active=new XMLHttpRequest();
+                    xhr.open('GET',expand(url),true);
+                    xhr.timeout=Math.max(1,deadline-Date.now());
+                    xhr.onerror=xhr.ontimeout=function(){resolve();};
+                    xhr.onload=function(){
+                        if(done || xhr!==active) return;
+                        if(xhr.status!==200) return resolve();
+                        try{parse(xhr.responseText,depth);}catch(e){if(!done) resolve();else throw e;}
+                    };
+                    xhr.send();
+                }catch(e){resolve();}
+            }
+            load(tag,0);
+        }
+        var data=document.getElementById('video-in');
+        if(data) preroll(data.getAttribute('data-vast')||'');
     }());
-
-var fpInstance = null
-var currentVideoEl = null
-function createVideoSource(videoEl, url, type) {
-  videoEl.innerHTML = ''
-
-  var source = document.createElement('source')
-  source.src = url
-  source.type = type || getVideoType(url)
-
-  videoEl.appendChild(source)
-}
-
-function getVideoType(url) {
-  if (/\.m3u8(\?|#|$)/i.test(url)) {
-    return 'application/x-mpegURL'
-  }
-  if (/\.mp4(\?|#|$)/i.test(url)) {
-    return 'video/mp4'
-  }
-  return 'video/mp4'
-}
-
-function destroyFluidPlayer() {
-  try {
-    if (fpInstance && typeof fpInstance.destroy === 'function') {
-      fpInstance.destroy()
-    }
-  } catch (err) {
-    console.warn('destroy fluid player error:', err)
-  }
-  fpInstance = null
-}
-
-function initFluidPlayer(url, options) {
-  options = options || {}
-  var videoEl = document.getElementById(options.id || 'video-player')
-  if (!videoEl) {
-    console.error('video element not found')
-    return
-  }
-
-  destroyFluidPlayer()
-
-  try {
-    videoEl.pause()
-  } catch (e) {}
-
-  videoEl.removeAttribute('src')
-  videoEl.load()
-
-  if (options.poster) {
-    videoEl.poster = options.poster
-  } else {
-    videoEl.removeAttribute('poster')
-  }
-
-  createVideoSource(videoEl, url, options.type)
-  // var vastUrl = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-  // ? 'https://tsyndicate.com/do2/7688de847d9b42e1a7cb289abbc20b34/vast'
-  // : 'https://tsyndicate.com/do2/2144af86e109499c8f488181387f6ae6/vast'
-  var vastUrl ='https://s.magsrv.com/v1/vast.php?idzone=5903154'
-  fpInstance = fluidPlayer(videoEl.id, {
-    layoutControls: {
-      controlBar: {
-        autoHideTimeout: 3,
-        animated: true,
-        autoHide: true
-      },
-      autoPlay: !!options.autoPlay,
-      mute: !!options.mute,
-      allowTheatre: true,
-      playPauseAnimation: false,
-      playbackRateEnabled: false,
-      allowDownload: false,
-      playButtonShowing: true,
-      fillToContainer: true,
-      posterImage: options.poster || ''
-    },
-
-    vastOptions: {
-      adList: [
-        {
-          roll: 'preRoll',
-          vastTag: vastUrl
-        }
-      ],
-      adCTAText: false,
-      adCTATextPosition: '',
-
-      vastAdvanced: {
-        vastLoadedCallback: function () {
-            $('#dplayer').append('<div class="ad-ending-tip">广告· Ad</div>')
-          console.log('广告已加载')
-        },
-
-        noVastVideoCallback: function () {
-          console.log('没有可播放广告，直接播正片')
-        },
-
-        vastVideoSkippedCallback: function () {
-          console.log('广告被跳过')
-        },
-
-        vastVideoEndedCallback: function () {
-          console.log('广告播放完成')
-
-          // 这里写你广告播完后的逻辑
-          // 例如：上报、显示提示、触发跳转按钮、解锁某些功能等
-          if (typeof options.onAdFinished === 'function') {
-            options.onAdFinished()
-          }
-        }
-      }
-    },
-
-    modules: {
-      configureHls: function (hlsOptions) {
-        var options = {}
-        Object.keys(hlsOptions || {}).forEach(function (key) {
-          options[key] = hlsOptions[key]
-        })
-        options.startLevel = -1
-        options.autoStartLoad = true
-        options.maxBufferLength = 30
-        return options
-      }
-    }
-  })
-
-  currentVideoEl = videoEl
-
-  videoEl.load()
-
-  if (options.autoPlay) {
-    var p = videoEl.play()
-    if (p && typeof p.catch === 'function') {
-      p.catch(function (err) {
-        console.warn('autoplay blocked:', err)
-      })
-    }
-  }
-
-  return fpInstance
-}
-
-function switchVideo(url, options) {
-  return initFluidPlayer(url, options)
-}
-
-    // 初始化
-    // initFluidPlayer(url, {
-    // poster: img,
-    // autoPlay: false,
-    // mute: false,
-    // onAdFinished() {
-    //     console.log('这里是外部监听：广告播完了')
-    //     destroyFluidPlayer()
-    //       dplay()
-
-    //   }
-    // })

@@ -6,12 +6,12 @@
     if(!loading){
       var css=document.createElement('link');
       css.rel='stylesheet';
-      css.href='/vendor/element-wallet/wallet.css?v=1';
+      css.href='/vendor/element-wallet/wallet.css?v=2';
       var styles=new Promise(function(resolve,reject){css.onload=resolve;css.onerror=reject;});
       document.head.appendChild(css);
       var components=new Promise(function(resolve,reject){
         var script=document.createElement('script');
-        script.src='/vendor/element-wallet/wallet.js?v=3';
+        script.src='/vendor/element-wallet/wallet.js?v=6';
         script.onload=function(){if(window.walletUI) resolve();else reject(Error('wallet'));};
         script.onerror=reject;
         document.head.appendChild(script);
@@ -20,6 +20,9 @@
     }
     return loading;
   }
+  window.adControls=function(container,skip){
+    return loadComponents().then(function(){return window.walletUI.adControls(container,skip);});
+  };
   window.siteDialog=async function(options){
     if(pending) return false;
     pending=true;

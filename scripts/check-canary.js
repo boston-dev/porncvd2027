@@ -28,7 +28,7 @@ async function checkCanary(port, origin, id) {
       request.on("error", reject);
     });
   }
-  const libraries = ["hls", "DPlayer", "fluidplayer"].map(name => "/style/js/" + name + ".min.js");
+  const libraries = ["hls", "DPlayer"].map(name => "/style/js/" + name + ".min.js");
   const home = await get("/");
   assert.ok(!libraries.some(path => home.html.includes(path)) &&
     !home.html.includes("/style/js/lazyload.min.js"), "首页仍加载播放器或旧懒加载脚本");
@@ -56,7 +56,7 @@ async function checkCanary(port, origin, id) {
       const dp = html.indexOf(libraries[1]);
       assert.ok(hls >= 0 && dp > hls && dp < html.indexOf('id="video-in"'), "播放器依赖缺失或顺序异常");
       assert.ok(/no-store/.test(headers["cache-control"]), "播放页面缓存策略错误");
-      assert.ok(html.includes("/api/playback/"+id) && html.includes('id="playback-content" hidden') && !html.includes('value="v2.') && !html.includes("/placeholder/"), "播放数据异常");
+      assert.ok(html.includes('value="v2.') && !html.includes("/api/playback/") && !html.includes("/placeholder/"), "播放数据异常");
     }
   }
   await get("/javs/invalid.html", 404);

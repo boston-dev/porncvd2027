@@ -9,7 +9,7 @@ import {ElTabs,ElTabPane} from 'element-plus/es/components/tabs/index.mjs';
 import {ElCollapse,ElCollapseItem} from 'element-plus/es/components/collapse/index.mjs';
 import {ElCard} from 'element-plus/es/components/card/index.mjs';
 import {ElProgress} from 'element-plus/es/components/progress/index.mjs';
-import {WarningFilled,Wallet,Lock,Download,CopyDocument,CreditCard,User} from '@element-plus/icons-vue';
+import {WarningFilled,Wallet,Lock,Download,CopyDocument,CreditCard,User,DArrowRight} from '@element-plus/icons-vue';
 
 const i18n=window.walletLocale;
 const t=i18n.t;
@@ -174,7 +174,23 @@ function enhance(){
   render(icon(User),head.insertBefore(document.createElement('span'),heading));
   i18n.translate(center);
 }
-window.walletUI={confirm,enhance,tab:activeTab};
+function adControls(container,skip){
+  const host=document.createElement('div');
+  host.className='wallet-theme dark ad-tools';
+  container.appendChild(host);
+  const remaining=ref(null),allowed=ref(false);
+  render(h(defineComponent({setup(){
+    const locale=language();
+    return ()=>h('div',{class:'ad-strip',lang:locale.value},[
+      h('span',{class:'ad-time'},
+        t('广告')+(remaining.value===null?'':' · '+remaining.value+'s')),
+      allowed.value?h(ElButton,{text:true,onClick:skip},()=>[t('跳过广告'),icon(DArrowRight)]):null
+    ]);
+  }})),host);
+  return {update(seconds,canSkip){remaining.value=Math.max(0,seconds);allowed.value=canSkip;},
+    close(){render(null,host);host.remove();}};
+}
+window.walletUI={confirm,enhance,tab:activeTab,adControls};
 
 const admin=document.getElementById('removal-admin');
 if(admin){

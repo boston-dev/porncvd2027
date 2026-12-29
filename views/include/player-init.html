@@ -1,4 +1,4 @@
-    <input type="hidden" id="video-in" data-text="<%=tplLang ? 'The order number is a vip certificate, please copy and keep it, remember' : '訂單號為vip憑證，請複制保持，切記' %>" value="">
-    <script>window.onPlaybackReady(function(){
+    <input type="hidden" id="video-in" data-type="<%=video.site%>" data-img="<%=video.img%>" data-source="<%=video.source%>" data-vast="<%=typeof prerollTag==='string'?prerollTag:''%>" data-text="<%=tplLang ? 'The order number is a vip certificate, please copy and keep it, remember' : '訂單號為vip憑證，請複制保持，切記' %>" value="<%=video.url%>">
+    <script>
 <%- include(isProd ? "include/detail-player.min.js" : "include/detail-player.js") %>
-});</script>
+</script>

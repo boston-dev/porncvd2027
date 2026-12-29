@@ -1,5 +1,8 @@
 (function(){
 const rows=[
+["廣告","广告","広告","Ad"],
+["瞭解詳情","了解详情","詳しく見る","Learn more"],
+["跳過廣告","跳过广告","広告をスキップ","Skip ad"],
 ["檢舉刪除","举报删除","通報して削除","Report and remove"],
 ["刪除理由","删除理由","削除理由","Reason for removal"],
 ["請填寫理由，請勿包含個人資訊。","请填写理由，请勿包含个人信息。","個人情報を含めずに理由を入力してください。","Enter a reason without personal information."],

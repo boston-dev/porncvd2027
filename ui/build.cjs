@@ -12,7 +12,7 @@ const result=esbuild.buildSync({
 });
 const css=['base','el-icon','el-overlay','el-dialog','el-button','el-input','el-select','el-option','el-scrollbar','el-popper','el-tooltip','el-card','el-alert','el-tabs','el-tab-pane','el-collapse','el-collapse-item','el-progress','dark/css-vars'];
 const styles=css.map(name=>fs.readFileSync(path.join(modules,'element-plus/theme-chalk',name+'.css'),'utf8')).join('\n');
-fs.writeFileSync(path.join(out,'wallet.css'),styles.replaceAll('html.dark','.wallet-theme.dark'));
+fs.writeFileSync(path.join(out,'wallet.css'),styles.replaceAll('html.dark','.wallet-theme.dark')+'\n'+fs.readFileSync(path.join(__dirname,'ad-tools.css'),'utf8'));
 const packages=new Set();
 for(const file of Object.keys(result.metafile.outputs).filter(s=>s.endsWith('wallet.js'))){
   for(const name of Object.keys(result.metafile.outputs[file].inputs)){
