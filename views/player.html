@@ -10,7 +10,7 @@
   </style>
 </head>
 <body>
-  <div id="dplayer"><video id="video-player" controls playsinline webkit-playsinline></video></div>
+  <div id="dplayer"><video id="video-player" <% if (meta.og && meta.og.image) { %>poster="<%= meta.og.image %>"<% } %> controls playsinline webkit-playsinline></video></div>
   <script defer src="/player-wallet.min.js?v=4"></script>
   <%- include include/player-init.html%>
 </body>

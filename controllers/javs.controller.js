@@ -451,7 +451,7 @@ exports.detail = [
     let img;
     if (video.img) {
       try {
-        const cover = new URL(/^https?:\/\//i.test(video.img) ? video.img : (video.source || "") + video.img, SITE);
+        const cover = new URL(/^(?:https?:)?\/\//i.test(video.img) ? video.img : (video.source || "") + video.img, SITE);
         if (/^https?:$/.test(cover.protocol)) img = cover.href;
       } catch { /* 无效封面不应中断播放 */ }
     }

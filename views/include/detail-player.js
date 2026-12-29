@@ -38,13 +38,13 @@
             var link = document.createElement('a');
             link.href = url;
             if (!/^https?:$/.test(link.protocol)) return;
-            var img = input.getAttribute('data-img') || '';
-            if (img.indexOf('http') === -1) img = source + img;
+            var initialVideo = document.getElementById('video-player');
+            var img = initialVideo && initialVideo.poster || '';
             var isHls = input.getAttribute('data-type') === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(url);
             var advertising = !!ad;
             var original = {url:url,pic:img,type:isHls?'customHls':'auto'};
             var options = {
-                url:ad?ad.url:url, pic:img, thumbnails:img,
+                url:ad?ad.url:url, pic:img,
                 type:ad?(ad.hls?'customHls':'auto'):original.type,
                 customType:{customHls:function(video){
                     if(window.Hls && Hls.isSupported()){
